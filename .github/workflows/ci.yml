@@ -158,8 +158,6 @@ jobs:
             echo "::error::rpm bundle not found"
             exit 1
           fi
-          printf '%s' "$RPM_GPG_PASSPHRASE" > /tmp/rpm-gpg-passphrase
-
           # 兼容两种存法：base64 编码的 armored 私钥，或直接粘贴的 armored 文本。
           KEY_FILE="$(mktemp)"
           if printf '%s' "$RPM_GPG_PRIVATE_KEY" | base64 --decode > "$KEY_FILE" 2>/dev/null \
@@ -171,15 +169,41 @@ jobs:
           fi
           if ! grep -q 'BEGIN PGP PRIVATE KEY BLOCK' "$KEY_FILE"; then
             echo "::error::RPM_GPG_PRIVATE_KEY is neither valid base64 of an armored key nor armored text"
-            rm -f "$KEY_FILE" /tmp/rpm-gpg-passphrase
+            rm -f "$KEY_FILE"
             exit 1
           fi
           gpg --batch --import "$KEY_FILE"
           rm -f "$KEY_FILE"
 
-          rpm --addsign --define "_gpg_name ${RPM_GPG_NAME}" --passphrase-file /tmp/rpm-gpg-passphrase "$RPM"
+          # 新版 rpm 没有 --passphrase-file：让 gpg-agent 用 loopback pinentry
+          # 缓存口令，rpmsign 通过同一 agent 完成非交互签名。
+          mkdir -p "$HOME/.gnupg"
+          cat > "$HOME/.gnupg/gpg-agent.conf" <<'EOF'
+          allow-loopback-pinentry
+          default-cache-ttl 3600
+          max-cache-ttl 3600
+          EOF
+          gpgconf --kill gpg-agent || true
+          gpgconf --launch gpg-agent
+          KEY_ID="$(gpg --list-secret-keys --with-colons --keyid-format long \
+            | awk -F: '$1 == "fpr" { print $10; exit }')"
+          if [ -z "$KEY_ID" ]; then
+            echo "::error::No GPG secret key fingerprint found after import"
+            exit 1
+          fi
+          if [ -n "$RPM_GPG_PASSPHRASE" ]; then
+            printf 'mistaka-rpm-sign-cache\n' > /tmp/rpm-gpg-cache.txt
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$RPM_GPG_PASSPHRASE" \
+              --detach-sign --output /tmp/rpm-gpg-cache.sig /tmp/rpm-gpg-cache.txt
+          fi
+
+          # 新版 rpm 用 --key-id；旧版用 %_gpg_name 宏。
+          if rpmsign --help 2>&1 | grep -q -- '--key-id'; then
+            rpmsign --addsign --key-id "$KEY_ID" "$RPM"
+          else
+            rpmsign --addsign --define "_gpg_name ${RPM_GPG_NAME}" "$RPM"
+          fi
           rpm --checksig "$RPM"
-          rm -f /tmp/rpm-gpg-passphrase
 
       - name: Upload Linux bundles
         uses: actions/upload-artifact@v4
