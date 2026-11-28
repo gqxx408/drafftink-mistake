@@ -48,6 +48,10 @@
   - `rust`：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、CLI release 冒烟。
   - `desktop`：Node 20 + `npm ci` + `npm run build`（vue-tsc/vite），安装 Tauri 2 CLI 与 Linux 系统依赖后 `npm run tauri:build`，上传 deb/AppImage/rpm。
   - `android`：JDK 17 + Rust Android targets + cargo-ndk，执行 `scripts/build-android.sh`（已改为按宿主平台选择 UniFFI 元数据库），上传 release APK。
+- `rust` job 也必须安装 Tauri 的 Linux 系统依赖（`pkg-config` / `libglib2.0-dev` / `libwebkit2gtk-4.1-dev` 等）：`--workspace` 会连 `bridge-tauri`、`src-tauri` 一起 clippy，缺库时 `gobject-sys` / `glib-sys` 的 pkg-config 探测会直接失败。
+- 根 `Cargo.toml` 为 `mistaka-bridge-ffi` 关闭 release `strip`：UniFFI 元数据是 `#[no_mangle] pub static UNIFFI_META_*`，strip 会从动态符号表删掉，Linux 宿主 `.so` 因此报 `No UniFFI metadata found`。
+- `bundle.icon` 同时列出 `icons/icon.ico` 与 `icons/icon.png`（1024×1024 正方形）；只有 `.ico` 时 AppImage 打包会 panic 找不到正方形图标。
+- `workspace.package.license` 已由所有成员 crate 以 `license.workspace = true` 继承，消除 manifest 警告。
 - 签名凭证不进仓库：将 `apps/android/keystore/mistaka-release.jks` 与 `keystore.properties` 分别 base64 后存为 Repository Secrets `MISTAKA_KEYSTORE_BASE64`、`MISTAKA_KEYSTORE_PROPERTIES_B64`；CI 会还原并验签。未配置时 `app/build.gradle.kts` 自动退化为未签名 release，不会构建失败。
 - 生成 base64（Git Bash）：`base64 -w0 apps/android/keystore/mistaka-release.jks`；PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("apps\android\keystore\mistaka-release.jks"))`。
 

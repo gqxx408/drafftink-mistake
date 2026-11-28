@@ -29,3 +29,8 @@ clap = { version = "4", features = ["derive", "env"] }
 opt-level = 3
 lto = "thin"
 strip = true
+
+# UniFFI 的元数据嵌在 cdylib 中；release strip 会去掉它，
+# 导致 Linux 宿主 .so 无法用 uniffi-bindgen --library 生成 Kotlin 绑定。
+[profile.release.package.mistaka-bridge-ffi]
+strip = false
