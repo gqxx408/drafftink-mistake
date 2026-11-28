@@ -1,0 +1,56 @@
+import { invoke } from '@tauri-apps/api/core'
+import type {
+  Account, AccountContext, AppFailure, Grade, Mistake, MistakeBrief, MistakeDetail,
+  MistakeFilter, MistakeInput, PendingImage, ReviewState, StatsDto, StatsRange, Term, TermInput,
+} from '../types'
+
+function normalize(error: unknown): AppFailure {
+  if (error && typeof error === 'object' && 'code' in error) {
+    return error as AppFailure
+  }
+  if (error instanceof Error) return { code: 'IO', message: error.message }
+  return { code: 'IO', message: String(error) }
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args)
+  } catch (error) {
+    throw normalize(error)
+  }
+}
+
+export const api = {
+  // 账号与学期
+  context: () => call<AccountContext>('get_context'),
+  createAccount: (name: string) => call<Account>('create_account', { name }),
+  renameAccount: (id: string, name: string) => call<void>('rename_account', { id, name }),
+  deleteAccount: (id: string) => call<void>('delete_account', { id }),
+  listAccountTerms: (accountId: string) => call<Term[]>('list_account_terms', { accountId }),
+  createTerm: (input: TermInput) => call<Term>('create_term', { input }),
+  updateTerm: (id: string, input: TermInput) => call<Term>('update_term', { id, input }),
+  deleteTerm: (id: string) => call<void>('delete_term', { id }),
+  switchContext: (accountId: string, termId: string) =>
+    call<AccountContext>('switch_context', { accountId, termId }),
+
+  due: () => call<Mistake[]>('list_due'),
+  list: () => call<Mistake[]>('list_mistakes'),
+  briefs: (filter: MistakeFilter) => call<MistakeBrief[]>('list_briefs', { filter }),
+  detail: (id: string) => call<MistakeDetail>('get_detail', { id }),
+  create: (input: MistakeInput, images: PendingImage[] = []) =>
+    call<Mistake>('create_mistake', { input, images }),
+  update: (id: string, input: MistakeInput) => call<Mistake>('update_mistake', { id, input }),
+  remove: (id: string) => call<void>('delete_mistake', { id }),
+  star: (id: string, starred: boolean) => call<void>('set_starred', { id, starred }),
+  reviewState: (id: string) => call<ReviewState>('get_review_state', { id }),
+  review: (mistakeId: string, grade: Grade, elapsedMs: number) =>
+    call<ReviewState>('submit_review', { mistakeId, grade, elapsedMs }),
+  stats: (range: StatsRange) => call<StatsDto>('get_stats', { range }),
+  exportData: (format: 'json' | 'csv') => call<string>('export_data', { format }),
+  exportTo: (format: 'json' | 'csv', target: string) =>
+    call<void>('export_to', { format, target }),
+  readAttachment: (relPath: string) => call<number[]>('read_attachment', { relPath }),
+  addImages: (id: string, images: PendingImage[]) =>
+    call<Mistake>('add_images', { id, images }),
+  backup: (target: string) => call<void>('backup_db', { target }),
+}

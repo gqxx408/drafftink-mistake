@@ -1,0 +1,74 @@
+# Mistaka 验收清单与验证摘要
+
+验证日期：2026-11-28。全部编译类验证使用 `--release`。
+
+## 账号体系与学期管理（M5）
+
+- `002_accounts_terms.sql`：`accounts` / `terms` / `meta` 表，`mistakes` 增加 `account_id` / `term_id`；历史数据迁移到默认账号「我的错题本」与默认学期「2026 秋季学期」。
+- 作用域在 `SqliteRepo` 内持有并从 `meta` 恢复；错题 CRUD、复习状态、日志、统计、导出全部带账号+学期过滤，避免串号。
+- core 用例：`current_context` / `create_account` / `rename_account` / `delete_account` / `terms_of` / `create_term` / `update_term` / `delete_term` / `switch_context`。双端桥接同步暴露。
+- UI：顶栏与侧栏显示当前账号/学期；设置页可切换账号、切换/新建/编辑/删除学期、新增/删除账号。切换后自动刷新全部业务数据。
+- 定位说明：本地多账号档案，无网络认证；删除当前账号或当前学期被 core 明确拒绝。
+- 新增集成测试 `accounts_and_terms_isolate_data`，验证跨账号/跨学期数据隔离与 CRUD。
+
+## UI 重设计（依据 `错题管理软件UI原型.html`）
+
+- 设计系统原样移植：浅/深双主题（`data-theme` + localStorage）、深色侧栏、顶栏面包屑与全局搜索、SVG 图标精灵、卡片/按钮/chip/星级/进度条/抽屉/toast 组件类。
+- 五个视图按原型重做：今日复习（4 KPI + 进度 + 题目卡 + 四档判分 + 右侧队列）、错题本（筛选 + 知识点标签 + 表格 + 分页 + 详情抽屉含重做历史时间线）、录入（双栏表单 + 实时预览）、统计（纯 SVG 条形/环形/薄弱 Top5/趋势图）、设置（四宫格）。
+- 原型的 mock 数据全部替换为真实 Tauri 数据：新增 `list_briefs` / `get_detail` 命令与 core `briefs()` / `detail()` 用例；统计、SRS 判分仍来自 Rust core。
+- 移除 Naive UI 与 ECharts 依赖，主包从 ~336 kB 降到 ~114 kB。
+- `vue-tsc --noEmit` + `vite build` + `npm run tauri:build` 全通过，MSI/NSIS 安装包重新产出。
+
+| 里程碑 | 交付 | 状态 | 验证证据 |
+| --- | --- | --- | --- |
+| M0 内核 | core + infra-sqlite + CLI | ✅ | `cargo test --release`：core 9 项（SRS / 统计 / 导出）+ infra 4 项（迁移幂等、全链路、级联删除、备份）；CLI 实跑建题→due→判分→CSV 导出 |
+| M1 PC 主流程 | Tauri 2 + Vue3 五页面 | ✅ | `cargo build --release -p mistaka-desktop` 通过；`npm run build`（vue-tsc + vite）通过；14 个 command 注册 |
+| M2 闭环 | SRS 全状态 / 统计 / 导出 | ✅ | 连续状态机单测；`StatsDto` 聚合测试；FFI 契约测试验证 `due_at` 与错误码 |
+| M3 移动端 | UniFFI + Jetpack Compose 五页面 | ✅ | 按 `错题管理软件移动端UI原型.html` 完成今日复习/错题本/录入/统计/我的五页；Kotlin 绑定从 release 宿主 DLL 重新生成，覆盖 `context`/`list_briefs`/`detail` 等新 API；`./gradlew :app:assembleRelease` BUILD SUCCESSFUL，APK 内含三 ABI `libmistaka_ffi.so` |
+| M4 打磨 | 打印 / 备份 / 空态错误态 / 通知 | ✅ | `print.css` 自测版隐藏答案；SQLite Online Backup API；前端空态与错误提示；启动本地通知 |
+
+## 移动端 UI 重设计（Jetpack Compose）
+
+- 依据 `错题管理软件移动端UI原型.html` 提取完整设计令牌：浅/深两套语义色、18dp 卡片圆角、chip / star / grade-btn 组件、底部 Tab + 中央 FAB、判分时沉浸式底栏、BottomSheet 详情、Toast。
+- 五个页面：`TodayScreen`（进度环/队列横滑/翻面/四档判分）、`BookScreen`（搜索筛选/详情 BottomSheet/收藏/去复习/编辑）、`InboxScreen`（三步录入、附件拍照与相册、实时预览、编辑复用）、`StatsScreen`（区间切换、KPI、学科条形、错因环形、薄弱 Top5、掌握率趋势、导出备份）、`MeScreen`（账号/学期管理、复习策略、外观、数据与隐私、关于）。
+- 数据层：`AppViewModel` 统一在 `Dispatchers.IO` 调用 `mistaka-core`；serde snake_case JSON 用 `kotlinx.serialization` 映射；UniFFI `ReviewStateRecord` 转成同语义 DTO；不引入任何 mock 业务数据。
+- 账号与学期切换复用 `context()` / `switch_context()`，切换后全量刷新；主题、字号、复习策略用 `SharedPreferences` 持久化。
+- 所有 FFI 调用不进 UI 线程；时间跨边界只用 Unix 秒 / RFC3339。
+
+## Android release 签名
+
+- `apps/android/keystore/mistaka-release.jks`：JKS / RSA 2048 / SHA256withRSA，别名 `mistaka`，有效期 10950 天（30 年）。
+- `apps/android/keystore.properties`：`storeFile` / `storePassword` / `keyAlias` / `keyPassword`，由 `app/build.gradle.kts` 读取并配置 `signingConfigs.release`。
+- 两个文件均不进版本库（`.gitignore`）；丢失后无法用同一身份更新已安装应用，务必离线备份。
+- `./gradlew :app:assembleRelease` 产出 `app-release.apk`；`apksigner verify` 已确认 v2 签名有效，证书 SHA-256 在验收记录中。
+
+## 静态检查
+
+- `cargo fmt --all -- --check`：通过
+- `cargo clippy --workspace --all-targets --release -- -D warnings`：通过
+- `cargo test --release`：15 passed / 0 failed（core 9 + infra 5 + FFI 契约 1）
+- 前端 `npm run build`：通过（已移除 ECharts / Naive UI，主包约 114 kB）
+
+## 运行
+
+```bash
+# CLI 冒烟
+./target/release/mistaka-cli --data-dir ./mistaka-data init
+./target/release/mistaka-cli --data-dir ./mistaka-data create --subject math --title "解方程" --stem "2x+1=5" --tags 代数
+./target/release/mistaka-cli --data-dir ./mistaka-data due
+
+# 桌面开发（先起 Vite，再起 Tauri）
+cd apps/desktop && npm run dev
+cargo tauri dev --config apps/desktop/src-tauri/tauri.conf.json
+
+# Android 全链路（NDK + cargo-ndk + 本地 Gradle）
+bash scripts/build-android.sh
+```
+
+## 已知边界
+
+- Android release 产物为已签名 `app-release.apk`（v2 scheme，证书别名 `mistaka`）。签名密钥位于 `apps/android/keystore/mistaka-release.jks`，密码与别名在 `apps/android/keystore.properties`；两者均已加入 `.gitignore`，换机器构建需自行备份并恢复。
+- 移动端已覆盖五页与真实 FFI 数据链路；拍照/相册附件通过 `ByteArray` 传入 `add_image()`，导出写入应用私有 `filesDir/exports`，未接入系统分享面板。
+- Android 定时提醒（WorkManager）未实现；桌面端仅启动时提醒。
+- 统计「本学期」区间用 `context.term.start_date` 推算；错题本「今天到期」是宿主侧时间视图过滤，其余筛选由 core 完成。
+- 设计文档附录的待评审项按 `docs/architecture.md` 的本期答案执行。

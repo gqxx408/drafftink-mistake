@@ -1,0 +1,12 @@
+[package]
+name = "mistaka-bridge-tauri"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mistaka-core.workspace = true
+mistaka-infra-sqlite.workspace = true
+tauri = { version = "2.12.7", features = [] }
+serde.workspace = true
+uuid.workspace = true

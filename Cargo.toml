@@ -1,0 +1,31 @@
+[workspace]
+members = [
+  "crates/core",
+  "crates/infra-sqlite",
+  "crates/bridge-tauri",
+  "crates/bridge-ffi",
+  "crates/cli",
+  "apps/desktop/src-tauri",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+mistaka-core = { path = "crates/core" }
+mistaka-infra-sqlite = { path = "crates/infra-sqlite" }
+serde = { version = "1.0.229", features = ["derive"] }
+chrono = { version = "0.4.45", features = ["serde"] }
+uuid = { version = "1.29", features = ["v4", "serde"] }
+thiserror = "2.0.21"
+tracing = "0.1"
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+clap = { version = "4", features = ["derive", "env"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

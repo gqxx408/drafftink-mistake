@@ -1,0 +1,336 @@
+//! 应用用例层：所有业务规则都落在这里，桥接层只做转换。
+
+use std::sync::Arc;
+
+use uuid::Uuid;
+
+use crate::{
+    error::{AppError, Result},
+    export,
+    model::{
+        Account, AccountContext, Attachment, Grade, Mistake, MistakeFilter, MistakeInput,
+        PendingImage, ReviewLog, ReviewState, StatsDto, StatsRange, Term, TermInput,
+    },
+    ports::{AccountRepo, AttachmentStore, Clock, MistakeRepo},
+    srs, stats,
+};
+
+pub struct AppCore {
+    repo: Arc<dyn MistakeRepo>,
+    accounts: Arc<dyn AccountRepo>,
+    store: Arc<dyn AttachmentStore>,
+    clock: Arc<dyn Clock>,
+}
+
+impl AppCore {
+    pub fn new(
+        repo: Arc<dyn MistakeRepo>,
+        accounts: Arc<dyn AccountRepo>,
+        store: Arc<dyn AttachmentStore>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            repo,
+            accounts,
+            store,
+            clock,
+        }
+    }
+
+    // ---- 账号与学期 ----
+
+    pub fn current_context(&self) -> Result<AccountContext> {
+        let (account_id, term_id) = self.accounts.active_ids()?;
+        let accounts = self.accounts.list_accounts()?;
+        let account = accounts
+            .iter()
+            .find(|a| a.id == account_id)
+            .cloned()
+            .ok_or(AppError::NotFound)?;
+        let terms = self.accounts.list_terms(account_id)?;
+        let term = terms
+            .iter()
+            .find(|t| t.id == term_id)
+            .cloned()
+            .ok_or(AppError::NotFound)?;
+        Ok(AccountContext {
+            account,
+            term,
+            terms,
+            accounts,
+        })
+    }
+
+    pub fn create_account(&self, display_name: String) -> Result<Account> {
+        let name = display_name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::Validation("账号名称不能为空".into()));
+        }
+        self.accounts.create_account(&name, self.clock.now())
+    }
+
+    pub fn rename_account(&self, id: Uuid, display_name: String) -> Result<()> {
+        let name = display_name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::Validation("账号名称不能为空".into()));
+        }
+        self.accounts.rename_account(id, &name)
+    }
+
+    pub fn delete_account(&self, id: Uuid) -> Result<()> {
+        let (active, _) = self.accounts.active_ids()?;
+        if active == id {
+            return Err(AppError::Validation("不能删除当前正在使用的账号".into()));
+        }
+        for rel in self.accounts.delete_account(id)? {
+            if let Err(e) = self.store.remove(&rel) {
+                tracing::warn!(rel_path = %rel, error = %e, "删除账号附件失败");
+            }
+        }
+        Ok(())
+    }
+
+    /// 指定账号的学期列表，供跨账号切换时选择目标学期。
+    pub fn terms_of(&self, account_id: Uuid) -> Result<Vec<Term>> {
+        self.accounts.list_terms(account_id)
+    }
+
+    pub fn create_term(&self, input: TermInput) -> Result<Term> {
+        let (account_id, _) = self.accounts.active_ids()?;
+        self.accounts
+            .create_term(account_id, &input.validate()?, self.clock.now())
+    }
+
+    pub fn update_term(&self, id: Uuid, input: TermInput) -> Result<Term> {
+        let input = input.validate()?;
+        let (account_id, _) = self.accounts.active_ids()?;
+        let mut term = self
+            .accounts
+            .list_terms(account_id)?
+            .into_iter()
+            .find(|t| t.id == id)
+            .ok_or(AppError::NotFound)?;
+        term.name = input.name;
+        term.start_date = input.start_date;
+        term.end_date = input.end_date;
+        self.accounts.update_term(&term)?;
+        Ok(term)
+    }
+
+    /// 切换账号 / 学期；同时切换 repo 作用域，后续查询都落在新数据空间。
+    pub fn switch_context(&self, account_id: Uuid, term_id: Uuid) -> Result<AccountContext> {
+        let term = self
+            .accounts
+            .list_terms(account_id)?
+            .into_iter()
+            .find(|t| t.id == term_id)
+            .ok_or(AppError::NotFound)?;
+        if term.account_id != account_id {
+            return Err(AppError::Validation("学期不属于该账号".into()));
+        }
+        self.accounts.set_active(account_id, term_id)?;
+        self.current_context()
+    }
+
+    pub fn delete_term(&self, id: Uuid) -> Result<()> {
+        let (_, active_term) = self.accounts.active_ids()?;
+        if active_term == id {
+            return Err(AppError::Validation("不能删除当前正在使用的学期".into()));
+        }
+        for rel in self.accounts.delete_term(id)? {
+            if let Err(e) = self.store.remove(&rel) {
+                tracing::warn!(rel_path = %rel, error = %e, "删除学期附件失败");
+            }
+        }
+        Ok(())
+    }
+
+    pub fn create(&self, input: MistakeInput, images: Vec<PendingImage>) -> Result<Mistake> {
+        let input = input.validate()?;
+        let now = self.clock.now();
+        let attachments = self.save_images(&images)?;
+        let mistake = Mistake {
+            id: Uuid::new_v4(),
+            subject: input.subject,
+            title: input.title,
+            stem: input.stem,
+            my_answer: input.my_answer,
+            correct_answer: input.correct_answer,
+            analysis: input.analysis,
+            error_kind: input.error_kind,
+            difficulty: input.difficulty,
+            tags: input.tags,
+            attachments,
+            starred: false,
+            created_at: now,
+            updated_at: now,
+        };
+        let state = ReviewState::new(mistake.id, now);
+        if let Err(e) = self.repo.create(&mistake, &state) {
+            self.cleanup_files(&mistake.attachments);
+            return Err(e);
+        }
+        Ok(mistake)
+    }
+
+    pub fn list_due(&self) -> Result<Vec<Mistake>> {
+        self.list_due_at(self.clock.now())
+    }
+
+    /// FFI 边界只传 Unix 秒：由宿主决定「今天」的时刻，core 不读平台时区。
+    pub fn list_due_at(&self, at: chrono::DateTime<chrono::Utc>) -> Result<Vec<Mistake>> {
+        self.repo.find_due_before(at)
+    }
+
+    pub fn list(&self, filter: &MistakeFilter) -> Result<Vec<Mistake>> {
+        self.repo.list(filter)
+    }
+
+    pub fn get(&self, id: Uuid) -> Result<Mistake> {
+        self.repo.get(id)?.ok_or(AppError::NotFound)
+    }
+
+    pub fn review_state(&self, id: Uuid) -> Result<ReviewState> {
+        self.repo.get_state(id)?.ok_or(AppError::NotFound)
+    }
+
+    /// 错题本列表：在 core 内一次性拼好状态，前端不做 N+1 请求。
+    pub fn briefs(&self, filter: &MistakeFilter) -> Result<Vec<crate::model::MistakeBrief>> {
+        self.repo
+            .list(filter)?
+            .into_iter()
+            .map(|mistake| {
+                let state = self.review_state(mistake.id)?;
+                Ok(crate::model::MistakeBrief { mistake, state })
+            })
+            .collect()
+    }
+
+    /// 详情抽屉：一次取齐错题、当前复习状态与重做历史。
+    pub fn detail(&self, id: Uuid) -> Result<crate::model::MistakeDetail> {
+        Ok(crate::model::MistakeDetail {
+            mistake: self.get(id)?,
+            state: self.review_state(id)?,
+            history: self.repo.logs_for(id)?,
+        })
+    }
+
+    pub fn update(&self, id: Uuid, input: MistakeInput) -> Result<Mistake> {
+        let mut m = self.get(id)?;
+        let input = input.validate()?;
+        m.subject = input.subject;
+        m.title = input.title;
+        m.stem = input.stem;
+        m.my_answer = input.my_answer;
+        m.correct_answer = input.correct_answer;
+        m.analysis = input.analysis;
+        m.error_kind = input.error_kind;
+        m.difficulty = input.difficulty;
+        m.tags = input.tags;
+        m.updated_at = self.clock.now();
+        self.repo.update(&m)?;
+        Ok(m)
+    }
+
+    pub fn delete(&self, id: Uuid) -> Result<()> {
+        let m = self.get(id)?;
+        self.repo.delete(id)?;
+        // DB 已删成功则尽力清理文件；文件删不掉只记日志，绝不让孤儿行复活。
+        for a in &m.attachments {
+            if let Err(e) = self.store.remove(&a.rel_path) {
+                tracing::warn!(rel_path = %a.rel_path, error = %e, "附件文件清理失败");
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_starred(&self, id: Uuid, starred: bool) -> Result<()> {
+        self.get(id)?;
+        self.repo.set_starred(id, starred, self.clock.now())
+    }
+
+    /// 提交重做：调度 + 写日志由 infra 放在一个事务内完成。
+    pub fn submit_review(&self, id: Uuid, grade: Grade, elapsed_ms: u32) -> Result<ReviewState> {
+        let current = self.repo.get_state(id)?.ok_or(AppError::NotFound)?;
+        let next = srs::schedule(current, grade, self.clock.as_ref());
+        let log = ReviewLog {
+            id: Uuid::new_v4(),
+            mistake_id: id,
+            graded_at: self.clock.now(),
+            grade,
+            correct: grade.is_correct(),
+            elapsed_ms,
+        };
+        self.repo.append_review(&next, &log)?;
+        tracing::info!(mistake_id = %id, grade = grade.as_str(), due_at = %next.due_at.to_rfc3339(), "review submitted");
+        Ok(next)
+    }
+
+    pub fn add_images(&self, id: Uuid, images: Vec<PendingImage>) -> Result<Mistake> {
+        let mut m = self.get(id)?;
+        let added = self.save_images(&images)?;
+        for a in &added {
+            if let Err(e) = self.repo.add_attachment(id, a) {
+                self.cleanup_files(&added);
+                return Err(e);
+            }
+        }
+        m.attachments.extend(added);
+        m.updated_at = self.clock.now();
+        Ok(m)
+    }
+
+    pub fn remove_attachment(&self, id: Uuid, attachment_id: Uuid) -> Result<Mistake> {
+        let a = self.repo.remove_attachment(id, attachment_id)?;
+        self.store.remove(&a.rel_path)?;
+        self.get(id)
+    }
+
+    pub fn read_attachment(&self, rel_path: &str) -> Result<Vec<u8>> {
+        self.store.read(rel_path)
+    }
+
+    pub fn stats(&self, range: StatsRange) -> Result<StatsDto> {
+        self.stats_at(range, self.clock.now())
+    }
+
+    pub fn stats_at(
+        &self,
+        range: StatsRange,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<StatsDto> {
+        let raw = self.repo.stats_raw(range.from, range.to)?;
+        let due_today = self.repo.count_due_before(now)?;
+        Ok(stats::aggregate(raw, due_today))
+    }
+
+    pub fn export_json(&self) -> Result<String> {
+        export::to_json(&self.repo.export_all()?)
+    }
+
+    pub fn export_csv(&self) -> Result<String> {
+        Ok(export::to_csv(&self.repo.export_all()?))
+    }
+
+    fn save_images(&self, images: &[PendingImage]) -> Result<Vec<Attachment>> {
+        let mut out = Vec::new();
+        for img in images {
+            match self.store.save(&img.mime, &img.bytes) {
+                Ok(a) => out.push(a),
+                Err(e) => {
+                    self.cleanup_files(&out);
+                    return Err(e);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn cleanup_files(&self, attachments: &[Attachment]) {
+        for a in attachments {
+            if let Err(e) = self.store.remove(&a.rel_path) {
+                tracing::warn!(rel_path = %a.rel_path, error = %e, "回滚附件文件失败");
+            }
+        }
+    }
+}

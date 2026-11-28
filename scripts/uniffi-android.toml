@@ -1,0 +1,7 @@
+# 生成 Kotlin 绑定时通过 --config 显式传入（从 library 生成不会自动读取 crate 的 uniffi.toml）。
+[defaults]
+
+[defaults.bindings.kotlin]
+android = true
+package_name = "uniffi.mistaka_ffi"
+cdylib_name = "mistaka_ffi"

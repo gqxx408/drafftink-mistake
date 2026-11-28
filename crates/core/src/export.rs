@@ -1,0 +1,91 @@
+//! 导出格式：JSON 为完整快照，CSV 为表格视图（含 BOM，Excel 直接打开不乱码）。
+
+use crate::{
+    error::{AppError, Result},
+    model::Mistake,
+};
+
+pub fn to_json(mistakes: &[Mistake]) -> Result<String> {
+    serde_json::to_string_pretty(mistakes)
+        .map_err(|e| AppError::Io(format!("JSON 序列化失败: {e}")))
+}
+
+fn csv_cell(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+pub fn to_csv(mistakes: &[Mistake]) -> String {
+    let mut out = String::from("\u{feff}");
+    out.push_str("id,subject,title,stem,my_answer,correct_answer,analysis,error_kind,difficulty,tags,starred,created_at,updated_at\n");
+    for m in mistakes {
+        let row = [
+            m.id.to_string(),
+            m.subject.label().to_string(),
+            m.title.clone(),
+            m.stem.clone(),
+            m.my_answer.clone(),
+            m.correct_answer.clone(),
+            m.analysis.clone(),
+            m.error_kind.label().to_string(),
+            m.difficulty.to_string(),
+            m.tags.join("|"),
+            (m.starred as u8).to_string(),
+            m.created_at.to_rfc3339(),
+            m.updated_at.to_rfc3339(),
+        ];
+        out.push_str(
+            &row.iter()
+                .map(|s| csv_cell(s))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::*;
+    use chrono::{TimeZone, Utc};
+    use uuid::Uuid;
+
+    fn sample() -> Mistake {
+        Mistake {
+            id: Uuid::nil(),
+            subject: Subject::Math,
+            title: "一次方程".into(),
+            stem: "解 x,\"y\"".into(),
+            my_answer: "1".into(),
+            correct_answer: "2".into(),
+            analysis: "".into(),
+            error_kind: ErrorKind::Calculation,
+            difficulty: 3,
+            tags: vec!["方程".into(), "代数".into()],
+            attachments: vec![],
+            starred: true,
+            created_at: Utc.with_ymd_and_hms(2026, 11, 27, 8, 0, 0).unwrap(),
+            updated_at: Utc.with_ymd_and_hms(2026, 11, 27, 8, 0, 0).unwrap(),
+        }
+    }
+
+    #[test]
+    fn csv_quotes_commas_and_quotes() {
+        let csv = to_csv(&[sample()]);
+        assert!(csv.starts_with('\u{feff}'));
+        assert!(csv.contains("\"解 x,\"\"y\"\"\""));
+        assert!(csv.lines().count() == 2);
+    }
+
+    #[test]
+    fn json_roundtrip() {
+        let json = to_json(&[sample()]).unwrap();
+        let back: Vec<Mistake> = serde_json::from_str(&json).unwrap();
+        assert_eq!(back[0].tags, vec!["方程", "代数"]);
+    }
+}

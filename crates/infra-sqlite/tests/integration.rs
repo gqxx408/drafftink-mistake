@@ -1,0 +1,261 @@
+//! M0 验收测试：真实 SQLite 文件 + FakeClock，覆盖迁移 / 事务 / SRS / 统计 / 备份。
+
+use std::{path::PathBuf, sync::Arc};
+
+use chrono::{TimeZone, Utc};
+use mistaka_core::{
+    model::{ErrorKind, Grade, MistakeFilter, MistakeInput, Phase, StatsRange, Subject},
+    ports::{FakeClock, SystemClock},
+    AppCore,
+};
+use mistaka_infra_sqlite::{db, FsAttachmentStore, SqliteRepo};
+use uuid::Uuid;
+
+struct Sandbox {
+    dir: PathBuf,
+}
+impl Sandbox {
+    fn new() -> Self {
+        let dir = std::env::temp_dir().join(format!("mistaka-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self { dir }
+    }
+    fn db(&self) -> PathBuf {
+        self.dir.join("mistaka.db")
+    }
+    fn core_with_fixed_time(&self, fixed: chrono::DateTime<Utc>) -> AppCore {
+        let repo = Arc::new(SqliteRepo::open(&self.db()).unwrap());
+        let store = Arc::new(FsAttachmentStore::new(&self.dir).unwrap());
+        let accounts = repo.clone();
+        AppCore::new(repo, accounts, store, Arc::new(FakeClock { fixed }))
+    }
+    fn core(&self) -> AppCore {
+        let repo = Arc::new(SqliteRepo::open(&self.db()).unwrap());
+        let accounts = repo.clone();
+        let store = Arc::new(FsAttachmentStore::new(&self.dir).unwrap());
+        AppCore::new(repo, accounts, store, Arc::new(SystemClock))
+    }
+}
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn input() -> MistakeInput {
+    MistakeInput {
+        subject: Subject::Math,
+        title: "解方程".into(),
+        stem: "求 x: 2x + 1 = 5".into(),
+        my_answer: "x=3".into(),
+        correct_answer: "x=2".into(),
+        analysis: "移项错误".into(),
+        error_kind: ErrorKind::Calculation,
+        difficulty: 3,
+        tags: vec!["一元一次方程".into(), "代数".into(), "一元一次方程".into()],
+    }
+}
+
+#[test]
+fn migration_is_idempotent() {
+    let sb = Sandbox::new();
+    for _ in 0..3 {
+        let conn = db::open_connection(&sb.db()).unwrap();
+        db::migrate(&conn).unwrap();
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+                .unwrap(),
+            2
+        );
+    }
+}
+
+#[test]
+fn full_loop_create_due_review_stats_export() {
+    let sb = Sandbox::new();
+    let t0 = Utc.with_ymd_and_hms(2026, 11, 27, 8, 0, 0).unwrap();
+    let core = sb.core_with_fixed_time(t0);
+
+    let m = core.create(input(), vec![]).unwrap();
+    assert_eq!(m.tags.len(), 2, "标签应去重");
+    assert_eq!(core.review_state(m.id).unwrap().phase, Phase::New);
+    assert_eq!(core.list_due().unwrap().len(), 1, "新题应立即进入待复习");
+
+    let images = vec![mistaka_core::model::PendingImage {
+        mime: "image/png".into(),
+        bytes: vec![1, 2, 3, 4],
+    }];
+    let m = core.add_images(m.id, images).unwrap();
+    assert_eq!(m.attachments.len(), 1);
+    let bytes = core.read_attachment(&m.attachments[0].rel_path).unwrap();
+    assert_eq!(bytes, vec![1, 2, 3, 4]);
+
+    let state = core.submit_review(m.id, Grade::Good, 1500).unwrap();
+    assert_eq!(state.interval_days, 1);
+    assert_eq!(state.due_at, t0 + chrono::Duration::days(1));
+    assert!(core.list_due().unwrap().is_empty(), "复习后今日队列应清空");
+    assert_eq!(
+        core.review_state(m.id).unwrap().due_at,
+        state.due_at,
+        "状态应已落库"
+    );
+
+    let stats = core
+        .stats(StatsRange {
+            from: t0 - chrono::Duration::days(1),
+            to: t0 + chrono::Duration::days(1),
+        })
+        .unwrap();
+    assert_eq!(stats.total, 1);
+    assert_eq!(stats.due_today, 0);
+    assert_eq!(stats.by_subject[0].label, "数学");
+    assert_eq!(stats.weak_tags_top10[0].rate, 0.0);
+    assert_eq!(stats.mastery_series[0].rate, 100.0);
+
+    assert!(core.export_json().unwrap().contains("一元一次方程"));
+    assert!(core.export_csv().unwrap().contains("数学"));
+
+    let removed = core.remove_attachment(m.id, m.attachments[0].id).unwrap();
+    assert_eq!(removed.attachments.len(), 0);
+    assert!(!std::fs::read(sb.dir.join("blobs").join(m.attachments[0].rel_path.clone())).is_ok());
+}
+
+#[test]
+fn star_filter_and_cascade_delete() {
+    let sb = Sandbox::new();
+    let core = sb.core();
+    let a = core.create(input(), vec![]).unwrap();
+    let b = core.create(input(), vec![]).unwrap();
+    core.set_starred(a.id, true).unwrap();
+    assert_eq!(
+        core.list(&MistakeFilter {
+            starred_only: true,
+            ..Default::default()
+        })
+        .unwrap()
+        .len(),
+        1
+    );
+    assert_eq!(
+        core.list(&MistakeFilter {
+            tag: Some("代数".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .len(),
+        2
+    );
+    assert_eq!(
+        core.list(&MistakeFilter {
+            keyword: Some("移项".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .len(),
+        2
+    );
+
+    core.delete(a.id).unwrap();
+    assert!(matches!(
+        core.get(a.id),
+        Err(mistaka_core::AppError::NotFound)
+    ));
+    assert!(core.get(b.id).is_ok(), "删除 A 不应级联影响 B");
+
+    let conn = db::open_connection(&sb.db()).unwrap();
+    let rows: i64 = conn
+        .query_row("SELECT COUNT(*) FROM review_state", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 1, "级联删除 review_state");
+}
+
+#[test]
+fn backup_creates_readable_copy() {
+    let sb = Sandbox::new();
+    let core = sb.core();
+    core.create(input(), vec![]).unwrap();
+    let target = sb.dir.join("backup.db");
+    let repo = SqliteRepo::open(&sb.db()).unwrap();
+    repo.backup_to(&target).unwrap();
+    let conn = db::open_connection(&target).unwrap();
+    let n: i64 = conn
+        .query_row("SELECT COUNT(*) FROM mistakes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 1);
+    assert!(repo.backup_to(&target).is_err(), "拒绝覆盖已有备份");
+}
+
+#[test]
+fn accounts_and_terms_isolate_data() {
+    use mistaka_core::{model::TermInput, ports::AccountRepo};
+
+    let sb = Sandbox::new();
+    let core = sb.core();
+
+    // 默认账号与默认学期由迁移建立，历史数据都能看到。
+    let ctx = core.current_context().unwrap();
+    assert_eq!(ctx.account.display_name, "我的错题本");
+    assert_eq!(ctx.terms.len(), 1);
+    core.create(input(), vec![]).unwrap();
+    assert_eq!(core.briefs(&Default::default()).unwrap().len(), 1);
+
+    // 新账号自动带一个默认学期；切换后看不到原账号的数据。
+    let alice = core.create_account("Alice".into()).unwrap();
+    let alice_terms = {
+        let repo = SqliteRepo::open(&sb.db()).unwrap();
+        repo.list_terms(alice.id).unwrap()
+    };
+    assert_eq!(alice_terms.len(), 1);
+    core.switch_context(alice.id, alice_terms[0].id).unwrap();
+    assert_eq!(
+        core.briefs(&Default::default()).unwrap().len(),
+        0,
+        "账号之间必须隔离"
+    );
+    assert_eq!(
+        core.current_context().unwrap().account.display_name,
+        "Alice"
+    );
+
+    // 新账号内建题，再切回默认账号：各自只看到自己的题。
+    core.create(input(), vec![]).unwrap();
+    assert_eq!(core.briefs(&Default::default()).unwrap().len(), 1);
+    core.switch_context(ctx.account.id, ctx.term.id).unwrap();
+    assert_eq!(
+        core.briefs(&Default::default()).unwrap().len(),
+        1,
+        "原账号数据保持独立"
+    );
+
+    // 学期 CRUD：新学期是新的数据空间。
+    let term = core
+        .create_term(TermInput {
+            name: "2027 春季学期".into(),
+            start_date: "2027-02-01".into(),
+            end_date: "2027-06-30".into(),
+        })
+        .unwrap();
+    let renamed = core
+        .update_term(
+            term.id,
+            TermInput {
+                name: "2027 春季".into(),
+                start_date: "2027-02-01".into(),
+                end_date: "2027-06-30".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(renamed.name, "2027 春季");
+    core.switch_context(ctx.account.id, term.id).unwrap();
+    assert_eq!(core.briefs(&Default::default()).unwrap().len(), 0);
+    assert!(core.delete_term(term.id).is_err(), "不能删除当前学期");
+
+    // 非法输入被 core 拒绝。
+    assert!(core
+        .create_term(TermInput {
+            name: "".into(),
+            start_date: "2027-02-01".into(),
+            end_date: "2027-06-30".into(),
+        })
+        .is_err());
+}

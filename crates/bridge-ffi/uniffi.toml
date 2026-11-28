@@ -1,0 +1,5 @@
+[bindings.kotlin]
+# 移动端绑定：用 Android SystemCleaner 替代 JNA Cleaner（后者依赖 sun.misc.Unsafe，Android 不可用）。
+android = true
+package_name = "uniffi.mistaka_ffi"
+cdylib_name = "mistaka_ffi"

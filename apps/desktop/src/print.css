@@ -1,0 +1,16 @@
+/* A4 打印：默认含答案；从错题本点「打印」时 body.print-self-test 隐藏答案。 */
+@media print {
+  @page { size: A4; margin: 16mm 14mm; }
+
+  html, body { overflow: visible !important; background: #fff !important; }
+  .app-shell, .main, .content { display: block !important; height: auto !important; overflow: visible !important; }
+  .sidebar, .topbar, .filter-bar, .tag-filters, .row-actions, .table-foot,
+  .section-head .btn, .export-row, .toast-wrap, .drawer, .mask { display: none !important; }
+
+  .card { box-shadow: none !important; border: 1px solid #ddd !important; }
+  tbody tr { page-break-inside: avoid; }
+  .katex { color: #000 !important; }
+  body.print-self-test .answer-zone,
+  body.print-self-test .d-answer,
+  body.print-self-test .analysis { display: none !important; }
+}

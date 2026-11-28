@@ -1,0 +1,13 @@
+//! mistaka-core：纯 Rust 业务逻辑，不依赖任何 UI / 平台 SDK / 数据库驱动。
+//! 与桥接层的契约见 docs/architecture.md。
+
+pub mod error;
+pub mod export;
+pub mod model;
+pub mod ports;
+pub mod service;
+pub mod srs;
+pub mod stats;
+
+pub use error::{AppError, Result};
+pub use service::AppCore;

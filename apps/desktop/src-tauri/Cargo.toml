@@ -1,0 +1,17 @@
+[package]
+name = "mistaka-desktop"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-notification = "2.8.1"
+mistaka-bridge-tauri = { path = "../../../crates/bridge-tauri" }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
