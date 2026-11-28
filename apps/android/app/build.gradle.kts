@@ -7,10 +7,12 @@ plugins {
 }
 
 // release 签名配置从本地 keystore.properties 读取；该文件不进版本库。
+// CI 未注入密钥时保持未签名 release 构建，避免把凭证提交到仓库。
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore.properties")
     if (file.exists()) load(file.inputStream())
 }
+val hasReleaseSigning = keystoreProperties.isNotEmpty()
 
 android {
     namespace = "com.example.mistaka"
@@ -26,20 +28,24 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = rootProject.file(
-                keystoreProperties.getProperty("storeFile") ?: "keystore/mistaka-release.jks"
-            )
-            storePassword = keystoreProperties.getProperty("storePassword")
-                ?: error("keystore.properties 缺少 storePassword")
-            keyAlias = keystoreProperties.getProperty("keyAlias") ?: "mistaka"
-            keyPassword = keystoreProperties.getProperty("keyPassword")
-                ?: error("keystore.properties 缺少 keyPassword")
+            if (hasReleaseSigning) {
+                storeFile = rootProject.file(
+                    keystoreProperties.getProperty("storeFile") ?: "keystore/mistaka-release.jks"
+                )
+                storePassword = keystoreProperties.getProperty("storePassword")
+                    ?: error("keystore.properties 缺少 storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias") ?: "mistaka"
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                    ?: error("keystore.properties 缺少 keyPassword")
+            }
         }
     }
 
     buildTypes {
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

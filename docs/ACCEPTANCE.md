@@ -42,6 +42,15 @@
 - 两个文件均不进版本库（`.gitignore`）；丢失后无法用同一身份更新已安装应用，务必离线备份。
 - `./gradlew :app:assembleRelease` 产出 `app-release.apk`；`apksigner verify` 已确认 v2 签名有效，证书 SHA-256 在验收记录中。
 
+## GitHub Actions CI
+
+- `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；三个并行 job 全部按 release 验证。
+  - `rust`：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、CLI release 冒烟。
+  - `desktop`：Node 20 + `npm ci` + `npm run build`（vue-tsc/vite），安装 Tauri 2 CLI 与 Linux 系统依赖后 `npm run tauri:build`，上传 deb/AppImage/rpm。
+  - `android`：JDK 17 + Rust Android targets + cargo-ndk，执行 `scripts/build-android.sh`（已改为按宿主平台选择 UniFFI 元数据库），上传 release APK。
+- 签名凭证不进仓库：将 `apps/android/keystore/mistaka-release.jks` 与 `keystore.properties` 分别 base64 后存为 Repository Secrets `MISTAKA_KEYSTORE_BASE64`、`MISTAKA_KEYSTORE_PROPERTIES_B64`；CI 会还原并验签。未配置时 `app/build.gradle.kts` 自动退化为未签名 release，不会构建失败。
+- 生成 base64（Git Bash）：`base64 -w0 apps/android/keystore/mistaka-release.jks`；PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("apps\android\keystore\mistaka-release.jks"))`。
+
 ## 静态检查
 
 - `cargo fmt --all -- --check`：通过

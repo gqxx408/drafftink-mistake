@@ -1,0 +1,206 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # ---------- Rust：全部按 release 校验 ----------
+  rust:
+    name: Rust release checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --release -- -D warnings
+
+      - name: Tests
+        run: cargo test --release --workspace
+
+      - name: CLI smoke test
+        run: |
+          mkdir -p /tmp/mistaka-ci-data
+          cargo run --release -p mistaka-cli -- --data-dir /tmp/mistaka-ci-data init
+          cargo run --release -p mistaka-cli -- --data-dir /tmp/mistaka-ci-data create \
+            --subject math --title "CI smoke" --stem "2x+1=5" --tags CI
+          cargo run --release -p mistaka-cli -- --data-dir /tmp/mistaka-ci-data due
+
+  # ---------- 桌面端：Vue 类型检查 + Vite 构建 + Tauri release 打包 ----------
+  desktop:
+    name: Desktop release (Vue + Tauri)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install Linux system dependencies for Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Build frontend (vue-tsc + vite)
+        working-directory: apps/desktop
+        run: npm run build
+
+      - name: Install Tauri CLI if missing
+        run: |
+          if ! cargo tauri --version >/dev/null 2>&1; then
+            cargo install tauri-cli --version "^2" --locked
+          fi
+
+      - name: Build Tauri bundle (release by default)
+        working-directory: apps/desktop
+        run: npm run tauri:build
+
+      - name: Upload desktop bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: mistaka-desktop-bundles
+          path: |
+            target/release/bundle/deb/*
+            target/release/bundle/appimage/*
+            target/release/bundle/rpm/*
+          if-no-files-found: ignore
+
+  # ---------- Android：三 ABI release .so + Kotlin 绑定 + release APK ----------
+  android:
+    name: Android release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Rust toolchain with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android
+
+      # 仓库里 gradlew / build-android.sh 的文件模式不是可执行位。
+      - name: Make Gradle wrapper and build script executable
+        run: |
+          chmod +x apps/android/gradlew
+          chmod +x scripts/build-android.sh
+
+      - uses: gradle/actions/setup-gradle@v3
+
+      - name: Install cargo-ndk if missing
+        run: |
+          if ! cargo ndk --version >/dev/null 2>&1; then
+            cargo install cargo-ndk --locked
+          fi
+
+      - name: Configure Android NDK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          NDK_PATH="$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$NDK_PATH" ]; then
+            echo "::error::Android NDK not found under $SDK_ROOT/ndk"
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "Using NDK: $NDK_PATH"
+
+      # 密钥不进仓库：把 keystore 与 properties 的 base64 存入 Repository Secrets。
+      # 未配置时仍构建 release，只是 APK 未签名。
+      - name: Restore release signing keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.MISTAKA_KEYSTORE_BASE64 }}
+          PROPERTIES_B64: ${{ secrets.MISTAKA_KEYSTORE_PROPERTIES_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$PROPERTIES_B64" ]; then
+            mkdir -p apps/android/keystore
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > apps/android/keystore/mistaka-release.jks
+            printf '%s' "$PROPERTIES_B64" | base64 --decode > apps/android/keystore.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Restored release keystore from repository secrets."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signing secrets not configured; building unsigned release APK."
+          fi
+
+      - name: Build Android release APK
+        run: |
+          chmod +x scripts/build-android.sh
+          chmod +x apps/android/gradlew
+          bash scripts/build-android.sh
+
+      - name: Verify APK signature
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $SDK_ROOT/build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose apps/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mistaka-android-release
+          path: apps/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
