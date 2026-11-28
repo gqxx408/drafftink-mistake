@@ -11,6 +11,9 @@ if [[ -z "$DEB" || ! -f "$DEB" ]]; then
   exit 1
 fi
 
+# 脚本稍后会 cd 到临时工作目录，先固定为绝对路径，避免相对路径失效。
+DEB="$(realpath "$DEB")"
+
 WORK="$ROOT/target/flatpak-build"
 OUT="$ROOT/target/release/bundle/flatpak"
 rm -rf "$WORK"

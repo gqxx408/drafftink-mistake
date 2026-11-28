@@ -46,7 +46,7 @@
 
 - `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；`rust` + Linux / macOS / Windows 桌面端 + Android 全部按 release 验证。
 - 桌面端分平台产物：Linux 出 `deb` / `rpm` / `AppImage`，并从 deb 额外打 `flatpak`；macOS 出 `dmg` + `.app`；Windows 出 NSIS `exe` + `msi`。
-- Tauri 2 原生 `bundle.targets` 不含 `flatpak`，因此 `scripts/build-flatpak.sh` 先用 `ar`/`tar` 解 deb，再用 `flatpak-builder` + org.freedesktop.Platform/Sdk 24.08 组装；manifest、desktop 文件与 256×256 图标在 `packaging/flatpak/`。
+- Tauri 2 原生 `bundle.targets` 不含 `flatpak`，因此 `scripts/build-flatpak.sh` 先用 `ar`/`tar` 解 deb，再用 `flatpak-builder` + org.freedesktop.Platform/Sdk 24.08 组装；manifest、desktop 文件与 256×256 图标在 `packaging/flatpak/`。脚本会先把传入的 deb 路径 `realpath` 成绝对路径，因为内部会 `cd` 到临时工作目录。
 - 推送 `v*` tag 时，额外触发 `release` job：下载全部平台的 artifact，用 `softprops/action-gh-release` 创建 Release 并上传 `exe / msi / deb / rpm / dmg / AppImage / flatpak / apk`。
 - 普通 push / PR 只构建 + 上传 artifact，不发布 Release。
 - `rust` job：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、CLI release 冒烟。
