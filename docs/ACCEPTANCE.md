@@ -45,9 +45,9 @@
 ## GitHub Actions CI / Release
 
 - `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；`rust` + Linux / macOS / Windows 桌面端 + Android 全部按 release 验证。
-- 桌面端分平台产物：Linux 出 `deb` / `rpm` / `AppImage`，并从 deb 额外打 `flatpak`；macOS 出 `dmg` + `.app`；Windows 出 NSIS `exe` + `msi`。
-- Tauri 2 原生 `bundle.targets` 不含 `flatpak`，因此 `scripts/build-flatpak.sh` 先用 `ar`/`tar` 解 deb，再用 `flatpak-builder` + org.freedesktop.Platform/Sdk 24.08 组装；manifest、desktop 文件与 256×256 图标在 `packaging/flatpak/`。脚本会先把传入的 deb 路径 `realpath` 成绝对路径，因为内部会 `cd` 到临时工作目录；查找 deb 与二进制用 `find -print -quit`，避免 CI 的 `-o pipefail` 下 `find | head` 因 SIGPIPE 误判失败。
-- 推送 `v*` tag 时，额外触发 `release` job：下载全部平台的 artifact，用 `softprops/action-gh-release` 创建 Release 并上传 `exe / msi / deb / rpm / dmg / AppImage / flatpak / apk`。
+- 桌面端分平台产物：Linux 出 `deb` / `rpm` / `AppImage`；macOS 出 `dmg` + `.app`；Windows 出 NSIS `exe` + `msi`。
+- 推送 `v*` tag 时，额外触发 `release` job：下载全部平台的 artifact，用 `softprops/action-gh-release` 创建 Release 并上传 `exe / msi / deb / rpm / dmg / AppImage / apk`。
+- 曾尝试额外产出 Flatpak，但因 CI 构建链过长且用户要求取消，已移除 `scripts/build-flatpak.sh`、`packaging/flatpak/` 及对应 CI/发布步骤。
 - 普通 push / PR 只构建 + 上传 artifact，不发布 Release。
 - `rust` job：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、CLI release 冒烟。
 - `android` job：JDK 17 + Rust Android targets + cargo-ndk，执行 `scripts/build-android.sh`（按宿主平台选择 UniFFI 元数据库），上传 release APK。

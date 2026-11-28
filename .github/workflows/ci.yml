@@ -71,11 +71,11 @@ jobs:
             --subject math --title "CI smoke" --stem "2x+1=5" --tags CI
           cargo run --release -p mistaka-cli -- --data-dir /tmp/mistaka-ci-data due
 
-  # ---------- Linux：deb / rpm / AppImage / Flatpak ----------
+  # ---------- Linux：deb / rpm / AppImage ----------
   desktop-linux:
     name: Desktop release (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -93,7 +93,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
-      - name: Install Linux system dependencies for Tauri and Flatpak
+      - name: Install Linux system dependencies for Tauri
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -107,17 +107,7 @@ jobs:
             libxdo-dev \
             libssl-dev \
             libayatana-appindicator3-dev \
-            librsvg2-dev \
-            flatpak \
-            flatpak-builder \
-            binutils
-
-      - name: Install Flatpak runtime and SDK
-        run: |
-          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          sudo flatpak install -y --noninteractive flathub \
-            org.freedesktop.Platform//24.08 \
-            org.freedesktop.Sdk//24.08
+            librsvg2-dev
 
       - name: Install frontend dependencies
         working-directory: apps/desktop
@@ -138,21 +128,6 @@ jobs:
         working-directory: apps/desktop
         run: npm run tauri:build
 
-      # Tauri 2 的 bundle.targets 不支持 flatpak：官方做法是先出 deb，再用
-      # flatpak-builder 把其中的二进制打进 Flatpak 运行时。
-      - name: Build Flatpak from deb
-        shell: bash
-        run: |
-          # 不用 `find | head`：CI 的 bash 带 -o pipefail，head 提前关管道会误报失败。
-          DEB="$(find target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)"
-          if [ -z "$DEB" ]; then
-            echo "::error::deb bundle not found in target/release/bundle/deb"
-            ls -la target/release/bundle/deb || true
-            exit 1
-          fi
-          echo "Building Flatpak from: $DEB"
-          bash scripts/build-flatpak.sh "$DEB"
-
       - name: Upload Linux bundles
         uses: actions/upload-artifact@v4
         with:
@@ -161,7 +136,6 @@ jobs:
             target/release/bundle/deb/*
             target/release/bundle/rpm/*
             target/release/bundle/appimage/*
-            target/release/bundle/flatpak/*
           if-no-files-found: error
 
   # ---------- macOS：dmg + app ----------
@@ -388,5 +362,4 @@ jobs:
             release-assets/**/*.dmg
             release-assets/**/*.AppImage
             release-assets/**/*.appimage
-            release-assets/**/*.flatpak
             release-assets/**/*.apk
