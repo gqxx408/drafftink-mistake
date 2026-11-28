@@ -46,14 +46,14 @@
 
 - `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；`rust` + Linux / macOS / Windows 桌面端 + Android 全部按 release 验证。
 - 桌面端分平台产物：Linux 出 `deb` / `rpm` / `AppImage`，并从 deb 额外打 `flatpak`；macOS 出 `dmg` + `.app`；Windows 出 NSIS `exe` + `msi`。
-- Tauri 2 原生 `bundle.targets` 不含 `flatpak`，因此 `scripts/build-flatpak.sh` 先用 `ar`/`tar` 解 deb，再用 `flatpak-builder` + org.freedesktop.Platform/Sdk 24.08 组装；manifest、desktop 文件与 256×256 图标在 `packaging/flatpak/`。脚本会先把传入的 deb 路径 `realpath` 成绝对路径，因为内部会 `cd` 到临时工作目录。
+- Tauri 2 原生 `bundle.targets` 不含 `flatpak`，因此 `scripts/build-flatpak.sh` 先用 `ar`/`tar` 解 deb，再用 `flatpak-builder` + org.freedesktop.Platform/Sdk 24.08 组装；manifest、desktop 文件与 256×256 图标在 `packaging/flatpak/`。脚本会先把传入的 deb 路径 `realpath` 成绝对路径，因为内部会 `cd` 到临时工作目录；查找 deb 与二进制用 `find -print -quit`，避免 CI 的 `-o pipefail` 下 `find | head` 因 SIGPIPE 误判失败。
 - 推送 `v*` tag 时，额外触发 `release` job：下载全部平台的 artifact，用 `softprops/action-gh-release` 创建 Release 并上传 `exe / msi / deb / rpm / dmg / AppImage / flatpak / apk`。
 - 普通 push / PR 只构建 + 上传 artifact，不发布 Release。
 - `rust` job：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、CLI release 冒烟。
 - `android` job：JDK 17 + Rust Android targets + cargo-ndk，执行 `scripts/build-android.sh`（按宿主平台选择 UniFFI 元数据库），上传 release APK。
 - `rust` job 也必须安装 Tauri 的 Linux 系统依赖（`pkg-config` / `libglib2.0-dev` / `libwebkit2gtk-4.1-dev` 等）：`--workspace` 会连 `bridge-tauri`、`src-tauri` 一起 clippy，缺库时 `gobject-sys` / `glib-sys` 的 pkg-config 探测会直接失败。
 - 根 `Cargo.toml` 为 `mistaka-bridge-ffi` 关闭 release `strip`：UniFFI 元数据是 `#[no_mangle] pub static UNIFFI_META_*`，strip 会从动态符号表删掉，Linux 宿主 `.so` 因此报 `No UniFFI metadata found`。
-- `bundle.icon` 同时列出 `icons/icon.ico` 与 `icons/icon.png`（1024×1024 正方形）；只有 `.ico` 时 AppImage 打包会 panic 找不到正方形图标。
+- `bundle.icon` 同时列出 `icons/icon.ico`、`icons/icon.icns`、`icons/icon.png`（1024×1024 正方形）：只有 `.ico` 时 AppImage 找不到正方形图标，macOS 则报 `No matching IconType`。`.icns` 由 128/256/512/1024 四种 PNG 条目组成。
 - `workspace.package.license` 已由所有成员 crate 以 `license.workspace = true` 继承，消除 manifest 警告。
 - 签名凭证不进仓库：将 `apps/android/keystore/mistaka-release.jks` 与 `keystore.properties` 分别 base64 后存为 Repository Secrets `MISTAKA_KEYSTORE_BASE64`、`MISTAKA_KEYSTORE_PROPERTIES_B64`；CI 会还原并验签。未配置时 `app/build.gradle.kts` 自动退化为未签名 release，不会构建失败。
 - 生成 base64（Git Bash）：`base64 -w0 apps/android/keystore/mistaka-release.jks`；PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("apps\android\keystore\mistaka-release.jks"))`。

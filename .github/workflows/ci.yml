@@ -143,11 +143,14 @@ jobs:
       - name: Build Flatpak from deb
         shell: bash
         run: |
-          DEB="$(find target/release/bundle/deb -maxdepth 1 -name '*.deb' | head -1)"
+          # 不用 `find | head`：CI 的 bash 带 -o pipefail，head 提前关管道会误报失败。
+          DEB="$(find target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)"
           if [ -z "$DEB" ]; then
-            echo "::error::deb bundle not found"
+            echo "::error::deb bundle not found in target/release/bundle/deb"
+            ls -la target/release/bundle/deb || true
             exit 1
           fi
+          echo "Building Flatpak from: $DEB"
           bash scripts/build-flatpak.sh "$DEB"
 
       - name: Upload Linux bundles

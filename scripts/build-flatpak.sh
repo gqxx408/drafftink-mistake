@@ -23,7 +23,7 @@ cd "$WORK"
 ar x "$DEB"
 tar xf data.tar.*
 
-BIN="$(find data/usr/bin -maxdepth 1 -type f 2>/dev/null | head -1)"
+BIN="$(find data/usr/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
 if [[ -z "$BIN" ]]; then
   echo "未在 deb 中找到 /usr/bin 可执行文件" >&2
   exit 1
