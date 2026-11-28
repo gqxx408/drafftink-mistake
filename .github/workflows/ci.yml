@@ -203,7 +203,15 @@ jobs:
           else
             rpmsign --addsign --define "_gpg_name ${RPM_GPG_NAME}" "$RPM"
           fi
-          rpm --checksig "$RPM"
+
+          # rpm 校验签名需要签名者公钥在 rpm 信任库里；用临时 DB 导入公钥再校验。
+          export GPG_TTY="${GPG_TTY:-$(tty 2>/dev/null || echo /dev/null)}"
+          gpg --batch --yes --armor --export "$KEY_ID" > /tmp/rpm-gpg-public.asc
+          RPM_DB="$(mktemp -d)"
+          rpm --dbpath "$RPM_DB" --initdb
+          rpm --dbpath "$RPM_DB" --import /tmp/rpm-gpg-public.asc
+          rpm --dbpath "$RPM_DB" --checksig "$RPM"
+          rm -rf "$RPM_DB" /tmp/rpm-gpg-public.asc /tmp/rpm-gpg-cache.txt /tmp/rpm-gpg-cache.sig
 
       - name: Upload Linux bundles
         uses: actions/upload-artifact@v4

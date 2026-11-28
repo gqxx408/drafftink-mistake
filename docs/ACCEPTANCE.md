@@ -58,7 +58,7 @@
 - `bundle.icon` 同时列出 `icons/icon.ico`、`icons/icon.icns`、`icons/icon.png`（1024×1024 正方形）：只有 `.ico` 时 AppImage 找不到正方形图标，macOS 则报 `No matching IconType`。`.icns` 由 128/256/512/1024 四种 PNG 条目组成。
 - `workspace.package.license` 已由所有成员 crate 以 `license.workspace = true` 继承，消除 manifest 警告。
 - APK 签名凭证不进仓库：本机运行 `bash scripts/print-ci-secrets.sh`，把输出分别存为 Repository Secrets `MISTAKA_KEYSTORE_BASE64`、`MISTAKA_KEYSTORE_PROPERTIES_B64`。CI 还原后用 `apksigner verify` 验签；发布运行（push main/master 或手动触发）缺少这两个 Secret 会直接失败，避免发布未签名 APK，PR 验证仍可继续。
-- RPM 签名：Tauri 不会自动签 RPM。若要签名，额外配置 Secrets `RPM_GPG_PRIVATE_KEY`（armored 私钥的 base64，或直接粘贴 armored 文本）、`RPM_GPG_NAME`（签名者 UID）、`RPM_GPG_PASSPHRASE`（可为空）；CI 自动识别两种密钥格式，通过 `gpg-agent` loopback pinentry 缓存口令，用 `rpmsign --addsign`（新版 `--key-id`，旧版 `%_gpg_name`）签名并 `rpm --checksig`。新版 rpm 已无 `--passphrase-file` 选项。未配置则 RPM 保持未签名并在日志中给出 notice。
+- RPM 签名：Tauri 不会自动签 RPM。若要签名，额外配置 Secrets `RPM_GPG_PRIVATE_KEY`（armored 私钥的 base64，或直接粘贴 armored 文本）、`RPM_GPG_NAME`（签名者 UID）、`RPM_GPG_PASSPHRASE`（可为空）；CI 自动识别两种密钥格式，通过 `gpg-agent` loopback pinentry 缓存口令，用 `rpmsign --addsign`（新版 `--key-id`，旧版 `%_gpg_name`）签名；验证前在临时 rpm DB 中 `rpm --import` 签名者公钥，再 `rpm --checksig`，否则会误报 `SIGNATURES NOT OK`。新版 rpm 已无 `--passphrase-file` 选项。未配置则 RPM 保持未签名并在日志中给出 notice。
 - 生成 base64（Git Bash）：`base64 -w0 apps/android/keystore/mistaka-release.jks`；PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("apps\android\keystore\mistaka-release.jks"))`。
 
 ## 静态检查
