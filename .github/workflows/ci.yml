@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -16,6 +17,8 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  # 所有平台统一把 Cargo 产物放到仓库根 target/，便于打包与上传。
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
 
 jobs:
   # ---------- Rust：全部按 release 校验 ----------
@@ -68,11 +71,11 @@ jobs:
             --subject math --title "CI smoke" --stem "2x+1=5" --tags CI
           cargo run --release -p mistaka-cli -- --data-dir /tmp/mistaka-ci-data due
 
-  # ---------- 桌面端：Vue 类型检查 + Vite 构建 + Tauri release 打包 ----------
-  desktop:
-    name: Desktop release (Vue + Tauri)
+  # ---------- Linux：deb / rpm / AppImage / Flatpak ----------
+  desktop-linux:
+    name: Desktop release (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -81,7 +84,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: desktop
+          shared-key: desktop-linux
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -90,7 +93,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
-      - name: Install Linux system dependencies for Tauri
+      - name: Install Linux system dependencies for Tauri and Flatpak
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -104,7 +107,17 @@ jobs:
             libxdo-dev \
             libssl-dev \
             libayatana-appindicator3-dev \
-            librsvg2-dev
+            librsvg2-dev \
+            flatpak \
+            flatpak-builder \
+            binutils
+
+      - name: Install Flatpak runtime and SDK
+        run: |
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y --noninteractive flathub \
+            org.freedesktop.Platform//24.08 \
+            org.freedesktop.Sdk//24.08
 
       - name: Install frontend dependencies
         working-directory: apps/desktop
@@ -115,24 +128,138 @@ jobs:
         run: npm run build
 
       - name: Install Tauri CLI if missing
+        shell: bash
         run: |
-          if ! cargo tauri --version >/dev/null 2>&1; then
+          if ! cargo tauri --version 2>/dev/null | grep -qE 'tauri-cli 2\.'; then
             cargo install tauri-cli --version "^2" --locked
           fi
 
-      - name: Build Tauri bundle (release by default)
+      - name: Build Tauri bundle (deb, rpm, AppImage)
         working-directory: apps/desktop
         run: npm run tauri:build
 
-      - name: Upload desktop bundles
+      # Tauri 2 的 bundle.targets 不支持 flatpak：官方做法是先出 deb，再用
+      # flatpak-builder 把其中的二进制打进 Flatpak 运行时。
+      - name: Build Flatpak from deb
+        shell: bash
+        run: |
+          DEB="$(find target/release/bundle/deb -maxdepth 1 -name '*.deb' | head -1)"
+          if [ -z "$DEB" ]; then
+            echo "::error::deb bundle not found"
+            exit 1
+          fi
+          bash scripts/build-flatpak.sh "$DEB"
+
+      - name: Upload Linux bundles
         uses: actions/upload-artifact@v4
         with:
-          name: mistaka-desktop-bundles
+          name: bundles-linux
           path: |
             target/release/bundle/deb/*
-            target/release/bundle/appimage/*
             target/release/bundle/rpm/*
-          if-no-files-found: ignore
+            target/release/bundle/appimage/*
+            target/release/bundle/flatpak/*
+          if-no-files-found: error
+
+  # ---------- macOS：dmg + app ----------
+  desktop-macos:
+    name: Desktop release (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop-macos
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Build frontend (vue-tsc + vite)
+        working-directory: apps/desktop
+        run: npm run build
+
+      - name: Install Tauri CLI if missing
+        shell: bash
+        run: |
+          if ! cargo tauri --version 2>/dev/null | grep -qE 'tauri-cli 2\.'; then
+            cargo install tauri-cli --version "^2" --locked
+          fi
+
+      - name: Build Tauri bundle (app, dmg)
+        working-directory: apps/desktop
+        run: npm run tauri:build
+
+      - name: Upload macOS bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundles-macos
+          path: |
+            target/release/bundle/dmg/*
+            target/release/bundle/macos/*
+          if-no-files-found: error
+
+  # ---------- Windows：nsis exe + msi ----------
+  desktop-windows:
+    name: Desktop release (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop-windows
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Build frontend (vue-tsc + vite)
+        working-directory: apps/desktop
+        run: npm run build
+
+      - name: Install Tauri CLI if missing
+        shell: bash
+        run: |
+          if ! cargo tauri --version 2>/dev/null | grep -qE 'tauri-cli 2\.'; then
+            cargo install tauri-cli --version "^2" --locked
+          fi
+
+      - name: Build Tauri bundle (nsis, msi)
+        working-directory: apps/desktop
+        run: npm run tauri:build
+
+      - name: Upload Windows bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundles-windows
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/msi/*.msi
+          if-no-files-found: error
 
   # ---------- Android：三 ABI release .so + Kotlin 绑定 + release APK ----------
   android:
@@ -202,6 +329,7 @@ jobs:
           fi
 
       - name: Build Android release APK
+        shell: bash
         run: |
           chmod +x scripts/build-android.sh
           chmod +x apps/android/gradlew
@@ -209,6 +337,7 @@ jobs:
 
       - name: Verify APK signature
         if: steps.signing.outputs.signed == 'true'
+        shell: bash
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -1)"
@@ -224,3 +353,37 @@ jobs:
           name: mistaka-android-release
           path: apps/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+  # ---------- 发布：仅 tag push，汇总所有平台产物 ----------
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [rust, desktop-linux, desktop-macos, desktop-windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: find release-assets -type f -printf '%P\n' | sort
+
+      - name: Create release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/**/*.exe
+            release-assets/**/*.msi
+            release-assets/**/*.deb
+            release-assets/**/*.rpm
+            release-assets/**/*.dmg
+            release-assets/**/*.AppImage
+            release-assets/**/*.appimage
+            release-assets/**/*.flatpak
+            release-assets/**/*.apk

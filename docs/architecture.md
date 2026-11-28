@@ -39,6 +39,8 @@ crates/cli (M0 冒烟)       ─────────────────
 | `ReviewStateRecord` | 不经 JSON，写 `toJsonState()` 做形态转换 | UniFFI 已生成强类型 Record；重复走 serde 反而多一次序列化 |
 | 图标依赖 | 只用 `material-icons-core`，自绘 Canvas 图表 | 原型图标是自定义 SVG；不引入体积巨大的 `material-icons-extended` |
 | 拍照临时文件 | `FileProvider` + `cache-path`，选中后立刻读 `ByteArray` | core 只接收字节和相对路径，不猜 Android 沙盒；临时文件不进 blobs/ |
+| Flatpak 分发 | 先从 `tauri build` 产出 deb，再用 `scripts/build-flatpak.sh` + `flatpak-builder` 组装 | Tauri 2 的 `bundle.targets` 枚举只有 deb/rpm/appimage/pacman/msi/nsis/app/dmg，不含 flatpak；官方推荐路径就是 deb → manifest |
+| Release 发布 | `v*` tag 触发 `release` job，汇总多平台 artifact 后由 `softprops/action-gh-release` 创建 | 保持 CI 分支构建与发布解耦；release job 单独授予 `contents: write` |
 
 ## 跨端用例契约（唯一真相）
 
