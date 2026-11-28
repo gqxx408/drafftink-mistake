@@ -46,9 +46,11 @@
 
 - `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；`rust` + Linux / macOS / Windows 桌面端 + Android 全部按 release 验证。
 - 桌面端分平台产物：Linux 出 `deb` / `rpm` / `AppImage`；macOS 出 `dmg` + `.app`；Windows 出 NSIS `exe` + `msi`。
-- 推送 `v*` tag 时，额外触发 `release` job：下载全部平台的 artifact，用 `softprops/action-gh-release` 创建 Release 并上传 `exe / msi / deb / rpm / dmg / AppImage / apk`。
-- 曾尝试额外产出 Flatpak，但因 CI 构建链过长且用户要求取消，已移除 `scripts/build-flatpak.sh`、`packaging/flatpak/` 及对应 CI/发布步骤。
-- 普通 push / PR 只构建 + 上传 artifact，不发布 Release。
+- 每次 push `main`/`master` 或手动 `workflow_dispatch` 都会发布；PR 只构建不发布。
+- 版本号格式：`v<BASE>-<channel>.<YYMMDD>.<SEQ>`，例如 `v0.1.0-nightly.261128.1`。`SEQ` 每天从 1 开始，同一天多次发布递增；nightly 为 prerelease，stable 为正式版。
+- 自定义：手动触发时填 `channel`（nightly/stable）与 `base_version`；长期默认可在仓库 Variables 设置 `RELEASE_CHANNEL`、`BASE_VERSION`（缺省分别为 `nightly`、`0.1.0`）。
+- Release 由 `softprops/action-gh-release` 创建，上传 `exe / msi / deb / rpm / dmg / AppImage / apk`。
+- 曾尝试额外产出 Flatpak，但已按用户要求取消，移除 `scripts/build-flatpak.sh`、`packaging/flatpak/` 及对应 CI/发布步骤。
 - `rust` job：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、CLI release 冒烟。
 - `android` job：JDK 17 + Rust Android targets + cargo-ndk，执行 `scripts/build-android.sh`（按宿主平台选择 UniFFI 元数据库），上传 release APK。
 - `rust` job 也必须安装 Tauri 的 Linux 系统依赖（`pkg-config` / `libglib2.0-dev` / `libwebkit2gtk-4.1-dev` 等）：`--workspace` 会连 `bridge-tauri`、`src-tauri` 一起 clippy，缺库时 `gobject-sys` / `glib-sys` 的 pkg-config 探测会直接失败。

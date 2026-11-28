@@ -3,9 +3,20 @@ name: CI
 on:
   push:
     branches: [main, master]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Release channel'
+        required: false
+        default: 'nightly'
+        type: choice
+        options: [nightly, stable]
+      base_version:
+        description: 'Base version, e.g. 0.1.0'
+        required: false
+        default: '0.1.0'
+        type: string
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -331,16 +342,44 @@ jobs:
           path: apps/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-  # ---------- 发布：仅 tag push，汇总所有平台产物 ----------
+  # ---------- 发布：每次 push main/master 或手动触发都发布 ----------
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      (github.event_name == 'push' &&
+       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) ||
+      github.event_name == 'workflow_dispatch'
     needs: [rust, desktop-linux, desktop-macos, desktop-windows, android]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      - name: Compute release version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_BASE: ${{ inputs.base_version }}
+          VAR_CHANNEL: ${{ vars.RELEASE_CHANNEL }}
+          VAR_BASE: ${{ vars.BASE_VERSION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CHANNEL="${INPUT_CHANNEL:-${VAR_CHANNEL:-nightly}}"
+          BASE="${INPUT_BASE:-${VAR_BASE:-0.1.0}}"
+          TODAY="$(date -u +%y%m%d)"
+          COUNT="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+            --jq "[.[] | select(.tag_name | contains(\"-${CHANNEL}.${TODAY}.\"))] | length" \
+            2>/dev/null | awk '{s += $1} END {print s + 0}' || echo 0)"
+          SEQ=$((COUNT + 1))
+          TAG="v${BASE}-${CHANNEL}.${TODAY}.${SEQ}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "date=${TODAY}" >> "$GITHUB_OUTPUT"
+          echo "seq=${SEQ}" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${TAG}"
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -353,6 +392,9 @@ jobs:
       - name: Create release and upload assets
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ${{ steps.version.outputs.channel }} ${{ steps.version.outputs.date }}-${{ steps.version.outputs.seq }}
+          prerelease: ${{ steps.version.outputs.channel == 'nightly' }}
           generate_release_notes: true
           files: |
             release-assets/**/*.exe
