@@ -48,7 +48,7 @@
 - 桌面端分平台产物：Linux 出 `deb` / `rpm` / `AppImage`；macOS 出 `dmg` + `.app`；Windows 出 NSIS `exe` + `msi`。
 - 每次 push `main`/`master` 或手动 `workflow_dispatch` 都会发布；PR 只构建不发布。
 - 版本号格式：`v<BASE>-<channel>.<YYMMDD>.<SEQ>`，例如 `v0.1.0-nightly.261128.1`。`SEQ` 每天从 1 开始，同一天多次发布递增；nightly 为 prerelease，stable 为正式版。
-- 自定义：手动触发时填 `channel`（nightly/stable）与 `base_version`；长期默认可在仓库 Variables 设置 `RELEASE_CHANNEL`、`BASE_VERSION`（缺省分别为 `nightly`、`0.1.0`）。
+- 自定义：手动触发时填 `channel`（nightly/stable）与 `base_version`；push 无法交互，可在 commit message 写 `[stable]` 或 `[nightly]` 选择通道；长期默认可在仓库 Variables 设置 `RELEASE_CHANNEL`、`BASE_VERSION`（缺省分别为 `nightly`、`0.1.0`）。优先级：手动输入 > commit 标记 > 仓库变量 > 默认。
 - Release 由 `softprops/action-gh-release` 创建，上传 `exe / msi / deb / rpm / dmg / AppImage / apk`。
 - 曾尝试额外产出 Flatpak，但已按用户要求取消，移除 `scripts/build-flatpak.sh`、`packaging/flatpak/` 及对应 CI/发布步骤。
 - `rust` job：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、CLI release 冒烟。
@@ -57,7 +57,8 @@
 - 根 `Cargo.toml` 为 `mistaka-bridge-ffi` 关闭 release `strip`：UniFFI 元数据是 `#[no_mangle] pub static UNIFFI_META_*`，strip 会从动态符号表删掉，Linux 宿主 `.so` 因此报 `No UniFFI metadata found`。
 - `bundle.icon` 同时列出 `icons/icon.ico`、`icons/icon.icns`、`icons/icon.png`（1024×1024 正方形）：只有 `.ico` 时 AppImage 找不到正方形图标，macOS 则报 `No matching IconType`。`.icns` 由 128/256/512/1024 四种 PNG 条目组成。
 - `workspace.package.license` 已由所有成员 crate 以 `license.workspace = true` 继承，消除 manifest 警告。
-- 签名凭证不进仓库：将 `apps/android/keystore/mistaka-release.jks` 与 `keystore.properties` 分别 base64 后存为 Repository Secrets `MISTAKA_KEYSTORE_BASE64`、`MISTAKA_KEYSTORE_PROPERTIES_B64`；CI 会还原并验签。未配置时 `app/build.gradle.kts` 自动退化为未签名 release，不会构建失败。
+- APK 签名凭证不进仓库：本机运行 `bash scripts/print-ci-secrets.sh`，把输出分别存为 Repository Secrets `MISTAKA_KEYSTORE_BASE64`、`MISTAKA_KEYSTORE_PROPERTIES_B64`。CI 还原后用 `apksigner verify` 验签；发布运行（push main/master 或手动触发）缺少这两个 Secret 会直接失败，避免发布未签名 APK，PR 验证仍可继续。
+- RPM 签名：Tauri 不会自动签 RPM。若要签名，额外配置 Secrets `RPM_GPG_PRIVATE_KEY`（armored 私钥）、`RPM_GPG_NAME`（签名者 UID）、`RPM_GPG_PASSPHRASE`（可为空）；CI 会 `rpm --addsign` 并 `rpm --checksig`。未配置则 RPM 保持未签名并在日志中给出 notice。
 - 生成 base64（Git Bash）：`base64 -w0 apps/android/keystore/mistaka-release.jks`；PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("apps\android\keystore\mistaka-release.jks"))`。
 
 ## 静态检查

@@ -118,7 +118,9 @@ jobs:
             libxdo-dev \
             libssl-dev \
             libayatana-appindicator3-dev \
-            librsvg2-dev
+            librsvg2-dev \
+            rpm \
+            gnupg
 
       - name: Install frontend dependencies
         working-directory: apps/desktop
@@ -138,6 +140,29 @@ jobs:
       - name: Build Tauri bundle (deb, rpm, AppImage)
         working-directory: apps/desktop
         run: npm run tauri:build
+
+      # RPM 不会被 Tauri 自动签名：配置 GPG Secrets 后对 .rpm 追加签名。
+      - name: Sign RPM with GPG (if configured)
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_NAME: ${{ secrets.RPM_GPG_NAME }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+        shell: bash
+        run: |
+          if [ -z "$RPM_GPG_PRIVATE_KEY" ] || [ -z "$RPM_GPG_NAME" ]; then
+            echo "::notice::RPM_GPG_PRIVATE_KEY/RPM_GPG_NAME not configured; RPM stays unsigned"
+            exit 0
+          fi
+          RPM="$(find target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -print -quit)"
+          if [ -z "$RPM" ]; then
+            echo "::error::rpm bundle not found"
+            exit 1
+          fi
+          printf '%s' "$RPM_GPG_PASSPHRASE" > /tmp/rpm-gpg-passphrase
+          printf '%s' "$RPM_GPG_PRIVATE_KEY" | gpg --batch --import
+          rpm --addsign --define "_gpg_name ${RPM_GPG_NAME}" --passphrase-file /tmp/rpm-gpg-passphrase "$RPM"
+          rpm --checksig "$RPM"
+          rm -f /tmp/rpm-gpg-passphrase
 
       - name: Upload Linux bundles
         uses: actions/upload-artifact@v4
@@ -298,12 +323,14 @@ jobs:
           echo "Using NDK: $NDK_PATH"
 
       # 密钥不进仓库：把 keystore 与 properties 的 base64 存入 Repository Secrets。
-      # 未配置时仍构建 release，只是 APK 未签名。
+      # 发布运行（push main/master 或手动触发）缺少密钥时直接失败，避免发布未签名 APK；
+      # PR 验证仍可继续，但产物未签名。
       - name: Restore release signing keystore
         id: signing
         env:
           KEYSTORE_B64: ${{ secrets.MISTAKA_KEYSTORE_BASE64 }}
           PROPERTIES_B64: ${{ secrets.MISTAKA_KEYSTORE_PROPERTIES_B64 }}
+          RELEASE_RUN: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch' }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$PROPERTIES_B64" ]; then
             mkdir -p apps/android/keystore
@@ -313,7 +340,11 @@ jobs:
             echo "Restored release keystore from repository secrets."
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Signing secrets not configured; building unsigned release APK."
+            if [ "$RELEASE_RUN" = "true" ]; then
+              echo "::error::Release signing secrets are not configured. Add MISTAKA_KEYSTORE_BASE64 and MISTAKA_KEYSTORE_PROPERTIES_B64 to repository secrets."
+              exit 1
+            fi
+            echo "::notice::Signing secrets not configured; PR build continues with unsigned APK."
           fi
 
       - name: Build Android release APK
@@ -363,10 +394,20 @@ jobs:
           INPUT_BASE: ${{ inputs.base_version }}
           VAR_CHANNEL: ${{ vars.RELEASE_CHANNEL }}
           VAR_BASE: ${{ vars.BASE_VERSION }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         shell: bash
         run: |
           set -euo pipefail
+          # 优先级：手动输入 > commit message 标记 > 仓库变量 > 默认 nightly。
+          # push 没有交互界面，因此用 commit message 里的 [stable] / [nightly] 选择通道。
           CHANNEL="${INPUT_CHANNEL:-${VAR_CHANNEL:-nightly}}"
+          if [ -z "$INPUT_CHANNEL" ]; then
+            if printf '%s' "$COMMIT_MSG" | grep -qi '\[stable\]'; then
+              CHANNEL="stable"
+            elif printf '%s' "$COMMIT_MSG" | grep -qi '\[nightly\]'; then
+              CHANNEL="nightly"
+            fi
+          fi
           BASE="${INPUT_BASE:-${VAR_BASE:-0.1.0}}"
           TODAY="$(date -u +%y%m%d)"
           COUNT="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
