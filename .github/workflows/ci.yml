@@ -159,7 +159,24 @@ jobs:
             exit 1
           fi
           printf '%s' "$RPM_GPG_PASSPHRASE" > /tmp/rpm-gpg-passphrase
-          printf '%s' "$RPM_GPG_PRIVATE_KEY" | gpg --batch --import
+
+          # 兼容两种存法：base64 编码的 armored 私钥，或直接粘贴的 armored 文本。
+          KEY_FILE="$(mktemp)"
+          if printf '%s' "$RPM_GPG_PRIVATE_KEY" | base64 --decode > "$KEY_FILE" 2>/dev/null \
+             && grep -q 'BEGIN PGP PRIVATE KEY BLOCK' "$KEY_FILE"; then
+            echo "Imported RPM signing key from base64 secret."
+          else
+            printf '%s' "$RPM_GPG_PRIVATE_KEY" > "$KEY_FILE"
+            echo "Imported RPM signing key from raw armored secret."
+          fi
+          if ! grep -q 'BEGIN PGP PRIVATE KEY BLOCK' "$KEY_FILE"; then
+            echo "::error::RPM_GPG_PRIVATE_KEY is neither valid base64 of an armored key nor armored text"
+            rm -f "$KEY_FILE" /tmp/rpm-gpg-passphrase
+            exit 1
+          fi
+          gpg --batch --import "$KEY_FILE"
+          rm -f "$KEY_FILE"
+
           rpm --addsign --define "_gpg_name ${RPM_GPG_NAME}" --passphrase-file /tmp/rpm-gpg-passphrase "$RPM"
           rpm --checksig "$RPM"
           rm -f /tmp/rpm-gpg-passphrase
