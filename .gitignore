@@ -25,4 +25,5 @@ mistaka-data/
 # OCR 模型体积较大：本地预置，不提交
 /apps/desktop/src-tauri/resources/models/*.onnx
 /apps/desktop/src-tauri/resources/models/*.yml
+/apps/desktop/src-tauri/resources/models/recognition-config.json
 /apps/desktop/src-tauri/resources/models/alphabet.txt

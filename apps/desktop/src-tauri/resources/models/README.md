@@ -11,8 +11,10 @@ bash scripts/download-ocr-models.sh
 
 - `text-detection.onnx`：文本检测模型（PaddleOCR DB 格式）
 - `text-recognition.onnx`：文本识别模型（PP-OCRv5 CJK）
-- `text-recognition.yml`：仅用于生成字符集，不随包分发
+- `recognition-config.json`：官方 PP-OCRv5 识别模型配置，仅用于生成字符集，不随包分发
 - `alphabet.txt`：识别模型字符集，必须与模型训练字典逐字一致
+
+脚本用 Python 标准库 `json` 解析字典，不需要 `pyyaml`。
 
 模型缺失时 `ocr_image` 返回 `OCR_MODEL_NOT_PACKED`，UI 应引导手动录入。
 构建期不会联网下载，断网 CI 可直接构建默认 feature。

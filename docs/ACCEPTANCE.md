@@ -55,7 +55,7 @@
 
 - `mistaka-bridge-tauri` 新增 `ocr_engine_pc` 与 feature `ocr-ocrs`：默认 feature 不编译 OCR，`ocr_image` / `rerun_ocr` 返回 `OcrEngineUnavailable`；显式开启后使用纯 Rust `ocrs-cjk 0.1.0` + RTen/ONNX。
 - 已放弃 Tesseract：`tesseract-rs 0.4.2` 的 `build-tesseract` 在 build.rs 里联网下载 Leptonica/Tesseract/tessdata，不满足 G4。官方 ocrs 只支持拉丁字母，中文用 `ocrs-cjk` fork + PaddleOCR PP-OCRv5 模型。
-- 模型由 `scripts/download-ocr-models.sh` 本地预置到 `apps/desktop/src-tauri/resources/models/`（detection + recognition + alphabet），`tauri.conf.json` 映射到运行时 `models/`；文件不提交，构建期零下载，缺失时返回 `OCR_MODEL_NOT_PACKED`。
+- 模型由 `scripts/download-ocr-models.sh` 本地预置到 `apps/desktop/src-tauri/resources/models/`（detection + recognition + alphabet），`tauri.conf.json` 映射到运行时 `models/`；文件不提交，构建期零下载，缺失时返回 `OCR_MODEL_NOT_PACKED`。字典从官方 `PaddlePaddle/PP-OCRv5_server_rec/config.json` 用 Python 标准库 `json` 提取，不依赖 pyyaml。
 - 预处理参数按 §10.1 写入 spike：`decode_and_downscale` 解码为 RGB，长边 > 2000 时 Lanczos3 降采样；原图不覆盖。EXIF 旋正待 O4。
 - 命令纪律：`ocr_image` 只接收 `attachment_id` / `lang`；core 从 DB 取 `rel_path`，`spawn_blocking` 内完成解码与识别，返回 OcrPayload JSON，不写库。`rerun_ocr` 另写一条 `ocr_runs`，不覆盖旧记录。
 - CI：`workflow_dispatch` 增加 `enable_ocr` 布尔输入，仓库 Variables 也可设 `ENABLE_OCR=true`；三个桌面 job 在启用时先跑 `scripts/download-ocr-models.sh`，再用 `npm run tauri:build -- --features ocr-ocrs`。默认构建不受影响、断网可用。启用 OCR 的 Release tag 追加 `-ocr` 后缀以区分产物。
