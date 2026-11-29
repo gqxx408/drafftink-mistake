@@ -11,3 +11,15 @@ mistaka-infra-sqlite.workspace = true
 tauri = { version = "2.12.7", features = [] }
 serde.workspace = true
 uuid.workspace = true
+serde_json = "1"
+chrono.workspace = true
+# 默认不引入 OCR 引擎，断网 CI 用默认 feature。
+# ocrs-cjk 为纯 Rust CJK OCR（RTen/ONNX），模型文件预置在资源目录，构建期零下载。
+ocrs-cjk = { version = "0.1.0", optional = true, default-features = false, features = ["rten", "onnx"] }
+rten = { version = "0.24", optional = true, default-features = false, features = ["onnx_format"] }
+image = { version = "0.25", optional = true, default-features = false, features = ["jpeg", "png"] }
+
+[features]
+default = []
+# 启用纯 Rust CJK OCR；模型需先通过 scripts/download-ocr-models.sh 预置。
+ocr-ocrs = ["dep:ocrs-cjk", "dep:rten", "dep:image"]

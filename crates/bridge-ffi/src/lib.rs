@@ -97,6 +97,16 @@ pub enum CoreError {
     Database(String),
     #[error("文件错误: {0}")]
     Io(String),
+    #[error("OCR 引擎不可用")]
+    OcrEngineUnavailable,
+    #[error("图片解码失败: {0}")]
+    ImageDecodeFailed(String),
+    #[error("识别置信度过低: {0}")]
+    OcrLowConfidence(f32),
+    #[error("语言模型未随包分发: {0}")]
+    OcrModelNotPacked(String),
+    #[error("识别已取消")]
+    OcrCancelled,
 }
 
 impl From<AppError> for CoreError {
@@ -106,6 +116,11 @@ impl From<AppError> for CoreError {
             AppError::Validation(s) => Self::Validation(s),
             AppError::Database(s) => Self::Database(s),
             AppError::Io(s) => Self::Io(s),
+            AppError::OcrEngineUnavailable => Self::OcrEngineUnavailable,
+            AppError::ImageDecodeFailed(s) => Self::ImageDecodeFailed(s),
+            AppError::OcrLowConfidence(v) => Self::OcrLowConfidence(v),
+            AppError::OcrModelNotPacked(s) => Self::OcrModelNotPacked(s),
+            AppError::OcrCancelled => Self::OcrCancelled,
         }
     }
 }
@@ -244,6 +259,16 @@ impl MistakaCore {
     pub fn detail(&self, id: String) -> Result<String, CoreError> {
         let detail = self.inner.detail(parse_id(&id)?)?;
         serde_json::to_string(&detail).map_err(|e| CoreError::Io(e.to_string()))
+    }
+
+    /// OCR 解析：输入 OcrPayload JSON，输出 MistakeDraft JSON。平台引擎不跨 FFI。
+    pub fn parse_ocr_draft(&self, payload_json: String) -> Result<String, CoreError> {
+        Ok(self.inner.parse_ocr_draft(&payload_json)?)
+    }
+
+    /// 追加一条 OCR 运行记录；重跑生成新记录，不覆盖旧记录。
+    pub fn append_ocr_run(&self, run_json: String) -> Result<(), CoreError> {
+        Ok(self.inner.append_ocr_run(&run_json)?)
     }
 
     /// 返回 StatsDto 的 JSON 字符串，Kotlin 用 kotlinx.serialization 解析。

@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::{
     error::Result,
     model::{Account, Attachment, Mistake, MistakeFilter, ReviewLog, ReviewState, Term, TermInput},
+    ocr::OcrRun,
 };
 
 pub trait Clock: Send + Sync {
@@ -59,6 +60,8 @@ pub trait MistakeRepo: Send + Sync {
     /// 单事务写入新 state 与复习日志。
     fn append_review(&self, state: &ReviewState, log: &ReviewLog) -> Result<()>;
     fn add_attachment(&self, mistake_id: Uuid, attachment: &Attachment) -> Result<()>;
+    /// 按 id 取回附件元数据；不删除。
+    fn get_attachment(&self, attachment_id: Uuid) -> Result<Option<Attachment>>;
     /// 按 id 取回并删除附件元数据，返回记录供 service 清理文件。
     fn remove_attachment(&self, mistake_id: Uuid, attachment_id: Uuid) -> Result<Attachment>;
     fn stats_raw(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<StatsRaw>;
@@ -79,6 +82,13 @@ pub trait AccountRepo: Send + Sync {
     /// 切换当前账号 / 学期；写入 meta 表，重启后保持。
     fn set_active(&self, account_id: Uuid, term_id: Uuid) -> Result<()>;
     fn active_ids(&self) -> Result<(Uuid, Uuid)>;
+}
+
+/// OCR 运行记录：只追加、不覆盖；删除错题时由附件级联清理。
+pub trait OcrRunRepo: Send + Sync {
+    fn append(&self, run: &OcrRun) -> Result<()>;
+    fn list_for_attachment(&self, attachment_id: Uuid) -> Result<Vec<OcrRun>>;
+    fn export_all(&self) -> Result<Vec<OcrRun>>;
 }
 
 /// 附件目录由宿主给出（data_dir），core 只接收字节与相对路径。

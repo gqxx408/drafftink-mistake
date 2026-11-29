@@ -737,6 +737,8 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_add_image(
     ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_append_ocr_run(
+    ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_backup(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_context(
@@ -766,6 +768,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_due(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_mistakes(
+    ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_parse_ocr_draft(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_read_attachment(
     ): Int
@@ -818,6 +822,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_add_image(`ptr`: Long,`id`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_append_ocr_run(`ptr`: Long,`runJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_backup(`ptr`: Long,`target`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_context(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -847,6 +853,8 @@ internal object UniffiLib {
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_due(`ptr`: Long,`nowUnix`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_mistakes(`ptr`: Long,`filterJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_parse_ocr_draft(`ptr`: Long,`payloadJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_read_attachment(`ptr`: Long,`relPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -990,6 +998,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_add_image() and 0xFFFF) != 33395) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_append_ocr_run() and 0xFFFF) != 16540) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_backup() and 0xFFFF) != 19894) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1033,6 +1044,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_list_mistakes() and 0xFFFF) != 23752) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_parse_ocr_draft() and 0xFFFF) != 34636) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_read_attachment() and 0xFFFF) != 4214) {
@@ -1301,6 +1315,29 @@ public object FfiConverterLong: FfiConverter<Long, Long> {
 /**
  * @suppress
  */
+public object FfiConverterFloat: FfiConverter<Float, Float> {
+    override fun lift(value: Float): Float {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Float {
+        return buf.getFloat()
+    }
+
+    override fun lower(value: Float): Float {
+        return value
+    }
+
+    override fun allocationSize(value: Float) = 4UL
+
+    override fun write(value: Float, buf: ByteBuffer) {
+        buf.putFloat(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterDouble: FfiConverter<Double, Double> {
     override fun lift(value: Double): Double {
         return value
@@ -1520,6 +1557,11 @@ public interface MistakaCoreInterface {
     
     fun `addImage`(`id`: kotlin.String, `mime`: kotlin.String, `bytes`: kotlin.ByteArray): MistakeRecord
     
+    /**
+     * 追加一条 OCR 运行记录；重跑生成新记录，不覆盖旧记录。
+     */
+    fun `appendOcrRun`(`runJson`: kotlin.String)
+    
     fun `backup`(`target`: kotlin.String)
     
     fun `context`(): kotlin.String
@@ -1558,6 +1600,11 @@ public interface MistakaCoreInterface {
     fun `listDue`(`nowUnix`: kotlin.Long): List<MistakeRecord>
     
     fun `listMistakes`(`filterJson`: kotlin.String): List<MistakeRecord>
+    
+    /**
+     * OCR 解析：输入 OcrPayload JSON，输出 MistakeDraft JSON。平台引擎不跨 FFI。
+     */
+    fun `parseOcrDraft`(`payloadJson`: kotlin.String): kotlin.String
     
     fun `readAttachment`(`relPath`: kotlin.String): kotlin.ByteArray
     
@@ -1706,6 +1753,23 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
     }
     )
     }
+    
+
+    
+    /**
+     * 追加一条 OCR 运行记录；重跑生成新记录，不覆盖旧记录。
+     */
+    @Throws(CoreException::class)override fun `appendOcrRun`(`runJson`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_append_ocr_run(
+        it,
+        
+        FfiConverterString.lower(`runJson`),_status)
+}
+    }
+    
     
 
     
@@ -1929,6 +1993,24 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
         it,
         
         FfiConverterString.lower(`filterJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * OCR 解析：输入 OcrPayload JSON，输出 MistakeDraft JSON。平台引擎不跨 FFI。
+     */
+    @Throws(CoreException::class)override fun `parseOcrDraft`(`payloadJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_parse_ocr_draft(
+        it,
+        
+        FfiConverterString.lower(`payloadJson`),_status)
 }
     }
     )
@@ -2390,6 +2472,42 @@ sealed class CoreException: kotlin.Exception() {
             get() = "v1=${ v1 }"
     }
     
+    class OcrEngineUnavailable(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+    
+    class ImageDecodeFailed(
+        
+        val v1: kotlin.String
+        ) : CoreException() {
+        override val message
+            get() = "v1=${ v1 }"
+    }
+    
+    class OcrLowConfidence(
+        
+        val v1: kotlin.Float
+        ) : CoreException() {
+        override val message
+            get() = "v1=${ v1 }"
+    }
+    
+    class OcrModelNotPacked(
+        
+        val v1: kotlin.String
+        ) : CoreException() {
+        override val message
+            get() = "v1=${ v1 }"
+    }
+    
+    class OcrCancelled(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+    
 
     
 
@@ -2419,6 +2537,17 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             4 -> CoreException.Io(
                 FfiConverterString.read(buf),
                 )
+            5 -> CoreException.OcrEngineUnavailable()
+            6 -> CoreException.ImageDecodeFailed(
+                FfiConverterString.read(buf),
+                )
+            7 -> CoreException.OcrLowConfidence(
+                FfiConverterFloat.read(buf),
+                )
+            8 -> CoreException.OcrModelNotPacked(
+                FfiConverterString.read(buf),
+                )
+            9 -> CoreException.OcrCancelled()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -2444,6 +2573,29 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 4UL
                 + FfiConverterString.allocationSize(value.v1)
             )
+            is CoreException.OcrEngineUnavailable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is CoreException.ImageDecodeFailed -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.v1)
+            )
+            is CoreException.OcrLowConfidence -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterFloat.allocationSize(value.v1)
+            )
+            is CoreException.OcrModelNotPacked -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.v1)
+            )
+            is CoreException.OcrCancelled -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
         }
     }
 
@@ -2466,6 +2618,29 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             is CoreException.Io -> {
                 buf.putInt(4)
                 FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is CoreException.OcrEngineUnavailable -> {
+                buf.putInt(5)
+                Unit
+            }
+            is CoreException.ImageDecodeFailed -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is CoreException.OcrLowConfidence -> {
+                buf.putInt(7)
+                FfiConverterFloat.write(value.v1, buf)
+                Unit
+            }
+            is CoreException.OcrModelNotPacked -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is CoreException.OcrCancelled -> {
+                buf.putInt(9)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

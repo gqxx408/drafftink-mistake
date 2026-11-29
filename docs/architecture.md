@@ -53,6 +53,12 @@ crates/cli (M0 冒烟)       ─────────────────
 
 新增功能若 core 没有对应方法，说明业务逻辑漏进了 UI 层，评审应打回。
 
+| OCR 增量 | 实现位置 | 理由 |
+| --- | --- | --- |
+| PC OCR 引擎 | `mistaka-bridge-tauri::ocr_engine_pc` + `ocr-ocrs` feature；默认 feature 不编译 OCR | `ocrs-cjk 0.1.0` 是纯 Rust + RTen/ONNX 的 CJK 分支，无 C++ 依赖；模型文件由 `scripts/download-ocr-models.sh` 本地预置到 `resources/models/`，构建期零下载，断网 CI 默认 feature 可构建 |
+| PC 命令 | `ocr_image` / `rerun_ocr` / `parse_ocr_draft` / `append_ocr_run` | 图片路径由 `AppState` 的 data_dir + DB rel_path 拼出，前端只传 attachment_id |
+| Android OCR | Kotlin ML Kit → `OcrPayload` JSON → `parseOcrDraft` | 不跨 FFI 传图像或引擎对象，三 ABI 编译链零改动 |
+
 ## 待评审问题的本期答案
 
 1. 标签：本期允许自由输入，core 做 trim + 去重；内置标签树留待后续。

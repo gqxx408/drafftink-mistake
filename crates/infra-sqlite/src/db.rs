@@ -11,6 +11,7 @@ use mistaka_core::{AppError, Result};
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_init.sql"),
     include_str!("../migrations/002_accounts_terms.sql"),
+    include_str!("../migrations/003_ocr.sql"),
 ];
 
 pub(crate) fn db_err(e: rusqlite::Error) -> AppError {

@@ -18,5 +18,12 @@ pub fn open_core(db_path: &Path, data_dir: &Path) -> Result<AppCore> {
     let repo = Arc::new(SqliteRepo::open(db_path)?);
     let accounts = repo.clone();
     let store = Arc::new(FsAttachmentStore::new(data_dir)?);
-    Ok(AppCore::new(repo, accounts, store, Arc::new(SystemClock)))
+    let ocr_runs = repo.clone();
+    Ok(AppCore::new(
+        repo,
+        accounts,
+        store,
+        Arc::new(SystemClock),
+        ocr_runs,
+    ))
 }

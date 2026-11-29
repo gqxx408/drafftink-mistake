@@ -16,3 +16,5 @@ mistaka-bridge-tauri = { path = "../../../crates/bridge-tauri" }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+# 仅在发布版显式开启；默认构建保持断网可用。
+ocr-ocrs = ["mistaka-bridge-tauri/ocr-ocrs"]

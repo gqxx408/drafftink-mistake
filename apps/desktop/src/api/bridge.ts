@@ -54,3 +54,13 @@ export const api = {
     call<Mistake>('add_images', { id, images }),
   backup: (target: string) => call<void>('backup_db', { target }),
 }
+
+/** OCR 增量：识别引擎在宿主，core 只解析与记录。 */
+export const ocrApi = {
+  parse: (payloadJson: string) => call<string>('parse_ocr_draft', { payloadJson }),
+  appendRun: (runJson: string) => call<void>('append_ocr_run', { runJson }),
+  recognize: (attachmentId: string, lang?: string) =>
+    call<string>('ocr_image', { attachmentId, lang: lang ?? 'chi_sim+eng' }),
+  rerun: (attachmentId: string, lang?: string) =>
+    call<string>('rerun_ocr', { attachmentId, lang: lang ?? 'chi_sim+eng' }),
+}

@@ -13,6 +13,16 @@ pub enum AppError {
     Database(String),
     #[error("文件错误: {0}")]
     Io(String),
+    #[error("OCR 引擎不可用")]
+    OcrEngineUnavailable,
+    #[error("图片解码失败: {0}")]
+    ImageDecodeFailed(String),
+    #[error("识别置信度过低: {0}")]
+    OcrLowConfidence(f32),
+    #[error("语言模型未随包分发: {0}")]
+    OcrModelNotPacked(String),
+    #[error("识别已取消")]
+    OcrCancelled,
 }
 
 impl AppError {
@@ -23,6 +33,11 @@ impl AppError {
             Self::Validation(_) => "VALIDATION",
             Self::Database(_) => "DATABASE",
             Self::Io(_) => "IO",
+            Self::OcrEngineUnavailable => "OCR_ENGINE_UNAVAILABLE",
+            Self::ImageDecodeFailed(_) => "IMAGE_DECODE_FAILED",
+            Self::OcrLowConfidence(_) => "OCR_LOW_CONFIDENCE",
+            Self::OcrModelNotPacked(_) => "OCR_MODEL_NOT_PACKED",
+            Self::OcrCancelled => "OCR_CANCELLED",
         }
     }
 }

@@ -17,6 +17,11 @@ on:
         required: false
         default: '0.1.0'
         type: string
+      enable_ocr:
+        description: 'Build desktop bundles with offline CJK OCR models'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -30,6 +35,8 @@ env:
   RUST_BACKTRACE: 1
   # 所有平台统一把 Cargo 产物放到仓库根 target/，便于打包与上传。
   CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  # 默认关闭；可用 workflow_dispatch 输入或仓库变量 ENABLE_OCR=true 打开。
+  ENABLE_OCR: ${{ inputs.enable_ocr == true || vars.ENABLE_OCR == 'true' }}
 
 jobs:
   # ---------- Rust：全部按 release 校验 ----------
@@ -137,9 +144,20 @@ jobs:
             cargo install tauri-cli --version "^2" --locked
           fi
 
+      - name: Prepare OCR models (optional)
+        if: env.ENABLE_OCR == 'true'
+        shell: bash
+        run: bash scripts/download-ocr-models.sh
+
       - name: Build Tauri bundle (deb, rpm, AppImage)
         working-directory: apps/desktop
-        run: npm run tauri:build
+        shell: bash
+        run: |
+          if [ "$ENABLE_OCR" = "true" ]; then
+            npm run tauri:build -- --features ocr-ocrs
+          else
+            npm run tauri:build
+          fi
 
       # RPM 不会被 Tauri 自动签名：配置 GPG Secrets 后对 .rpm 追加签名。
       - name: Sign RPM with GPG (if configured)
@@ -260,9 +278,20 @@ jobs:
             cargo install tauri-cli --version "^2" --locked
           fi
 
+      - name: Prepare OCR models (optional)
+        if: env.ENABLE_OCR == 'true'
+        shell: bash
+        run: bash scripts/download-ocr-models.sh
+
       - name: Build Tauri bundle (app, dmg)
         working-directory: apps/desktop
-        run: npm run tauri:build
+        shell: bash
+        run: |
+          if [ "$ENABLE_OCR" = "true" ]; then
+            npm run tauri:build -- --features ocr-ocrs
+          else
+            npm run tauri:build
+          fi
 
       - name: Upload macOS bundles
         uses: actions/upload-artifact@v4
@@ -310,9 +339,20 @@ jobs:
             cargo install tauri-cli --version "^2" --locked
           fi
 
+      - name: Prepare OCR models (optional)
+        if: env.ENABLE_OCR == 'true'
+        shell: bash
+        run: bash scripts/download-ocr-models.sh
+
       - name: Build Tauri bundle (nsis, msi)
         working-directory: apps/desktop
-        run: npm run tauri:build
+        shell: bash
+        run: |
+          if [ "$ENABLE_OCR" = "true" ]; then
+            npm run tauri:build -- --features ocr-ocrs
+          else
+            npm run tauri:build
+          fi
 
       - name: Upload Windows bundles
         uses: actions/upload-artifact@v4
@@ -463,11 +503,16 @@ jobs:
             --jq "[.[] | select(.tag_name | contains(\"-${CHANNEL}.${TODAY}.\"))] | length" \
             2>/dev/null | awk '{s += $1} END {print s + 0}' || echo 0)"
           SEQ=$((COUNT + 1))
-          TAG="v${BASE}-${CHANNEL}.${TODAY}.${SEQ}"
+          FLAVOR=""
+          if [ "$ENABLE_OCR" = "true" ]; then
+            FLAVOR="-ocr"
+          fi
+          TAG="v${BASE}-${CHANNEL}.${TODAY}.${SEQ}${FLAVOR}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
           echo "date=${TODAY}" >> "$GITHUB_OUTPUT"
           echo "seq=${SEQ}" >> "$GITHUB_OUTPUT"
+          echo "flavor=${FLAVOR}" >> "$GITHUB_OUTPUT"
           echo "Release tag: ${TAG}"
 
       - name: Download all build artifacts
@@ -483,7 +528,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: ${{ steps.version.outputs.channel }} ${{ steps.version.outputs.date }}-${{ steps.version.outputs.seq }}
+          name: ${{ steps.version.outputs.channel }} ${{ steps.version.outputs.date }}-${{ steps.version.outputs.seq }}${{ steps.version.outputs.flavor }}
           prerelease: ${{ steps.version.outputs.channel == 'nightly' }}
           generate_release_notes: true
           files: |

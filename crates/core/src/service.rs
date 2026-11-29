@@ -11,7 +11,8 @@ use crate::{
         Account, AccountContext, Attachment, Grade, Mistake, MistakeFilter, MistakeInput,
         PendingImage, ReviewLog, ReviewState, StatsDto, StatsRange, Term, TermInput,
     },
-    ports::{AccountRepo, AttachmentStore, Clock, MistakeRepo},
+    ocr::{self, OcrRun},
+    ports::{AccountRepo, AttachmentStore, Clock, MistakeRepo, OcrRunRepo},
     srs, stats,
 };
 
@@ -20,6 +21,7 @@ pub struct AppCore {
     accounts: Arc<dyn AccountRepo>,
     store: Arc<dyn AttachmentStore>,
     clock: Arc<dyn Clock>,
+    ocr_runs: Arc<dyn OcrRunRepo>,
 }
 
 impl AppCore {
@@ -28,12 +30,14 @@ impl AppCore {
         accounts: Arc<dyn AccountRepo>,
         store: Arc<dyn AttachmentStore>,
         clock: Arc<dyn Clock>,
+        ocr_runs: Arc<dyn OcrRunRepo>,
     ) -> Self {
         Self {
             repo,
             accounts,
             store,
             clock,
+            ocr_runs,
         }
     }
 
@@ -286,6 +290,11 @@ impl AppCore {
         self.get(id)
     }
 
+    /// 按 id 取附件元数据；图片路径只由 DB 的 rel_path 决定。
+    pub fn attachment(&self, id: Uuid) -> Result<Attachment> {
+        self.repo.get_attachment(id)?.ok_or(AppError::NotFound)
+    }
+
     pub fn read_attachment(&self, rel_path: &str) -> Result<Vec<u8>> {
         self.store.read(rel_path)
     }
@@ -304,8 +313,28 @@ impl AppCore {
         Ok(stats::aggregate(raw, due_today))
     }
 
+    // ---- OCR：平台只给数据，解析口径在 core ----
+
+    /// 解析平台 OCR 输出；不写库、不调用引擎。
+    pub fn parse_ocr_draft(&self, payload_json: &str) -> Result<String> {
+        ocr::parse_json(payload_json)
+    }
+
+    /// 追加一次识别记录；重跑生成新记录，不覆盖旧记录。
+    pub fn append_ocr_run(&self, run_json: &str) -> Result<()> {
+        let run = ocr::parse_run_json(run_json)?;
+        if run.id.is_nil() || run.attachment_id.is_nil() {
+            return Err(AppError::Validation("OCR 运行记录 id 不能为空".into()));
+        }
+        self.ocr_runs.append(&run)
+    }
+
+    pub fn ocr_runs_for_attachment(&self, attachment_id: Uuid) -> Result<Vec<OcrRun>> {
+        self.ocr_runs.list_for_attachment(attachment_id)
+    }
+
     pub fn export_json(&self) -> Result<String> {
-        export::to_json(&self.repo.export_all()?)
+        export::to_json(&self.repo.export_all()?, &self.ocr_runs.export_all()?)
     }
 
     pub fn export_csv(&self) -> Result<String> {

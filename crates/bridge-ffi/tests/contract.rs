@@ -71,3 +71,28 @@ fn ffi_preserves_core_due_at_and_error_codes() {
     let missing = core.review_state(uuid::Uuid::new_v4().to_string());
     assert!(matches!(missing, Err(CoreError::NotFound)));
 }
+
+#[test]
+fn ffi_parse_ocr_draft_matches_core_byte_for_byte() {
+    let dir = Temp::new();
+    let core = MistakaCore::open(dir.db(), dir.dir()).unwrap();
+    let payload = serde_json::json!({
+        "attachment_id": uuid::Uuid::new_v4().to_string(),
+        "engine": "mock",
+        "lang": "chi_sim+eng",
+        "raw_text": "1. 已知 x 满足 2x+1=5\n求 x 的值\n解析：移项即可",
+        "blocks": [],
+        "confidence": 0.92,
+        "captured_at": "2026-11-28T00:00:00Z"
+    })
+    .to_string();
+
+    let via_ffi = core.parse_ocr_draft(payload.clone()).unwrap();
+    let via_core = mistaka_core::ocr::parse_json(&payload).unwrap();
+    assert_eq!(via_ffi, via_core, "同一 payload 必须逐字节一致");
+
+    let draft: serde_json::Value = serde_json::from_str(&via_ffi).unwrap();
+    assert_eq!(draft["stem"]["source"], "ocr");
+    assert_eq!(draft["my_answer"]["source"], "empty");
+    assert_eq!(draft["correct_answer"]["source"], "empty");
+}

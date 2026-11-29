@@ -42,6 +42,26 @@
 - 两个文件均不进版本库（`.gitignore`）；丢失后无法用同一身份更新已安装应用，务必离线备份。
 - `./gradlew :app:assembleRelease` 产出 `app-release.apk`；`apksigner verify` 已确认 v2 签名有效，证书 SHA-256 在验收记录中。
 
+## OCR O0：契约与存储
+
+- 依据 `错题管理软件OCR功能设计文档.md` 完成 O0：core `ocr.rs` 定义 `OcrPayload` / `OcrBlock` / `MistakeDraft` / `DraftField` / `FormulaSlot` / `OcrWarning` 与纯函数 `parse_to_draft()`；无 OCR 库、无图像库、无 IO、无时钟依赖。
+- 字段口径：去除题号/页码、软换行合并、解析段落切分；`my_answer` / `correct_answer` 在任何置信度下都留空；低置信度不预填；公式插入 `$$?$$` 占位；学科/标签只给 hint。
+- 错误模型追加 `OcrEngineUnavailable` / `ImageDecodeFailed` / `OcrLowConfidence` / `OcrModelNotPacked` / `OcrCancelled`，Tauri 与 UniFFI 均映射为稳定错误码。
+- infra 迁移 `003_ocr.sql` 建立 `ocr_runs` + 索引（user_version 3），只追加不覆盖，删错题时随附件级联清理；`export_json()` 改为 `{ mistakes, ocr_runs }` 完整快照。
+- 桥接层：`parse_ocr_draft` / `append_ocr_run` 同时出现在 Tauri command 与 UniFFI；Kotlin 绑定已重新生成。桌面 `ocrApi` 封装已就绪，但 OCR 引擎 UI（O2/O3）尚未实现。
+- 验证：`cargo fmt --check` + `cargo clippy --workspace --all-targets --release -- -D warnings` + `cargo test --release --workspace`（23 passed）+ `npm run build` + `./gradlew :app:assembleRelease` 全绿。OCR 专项测试含 6 个 core 解析器用例、1 个 SQLite 追加/级联用例、1 个 FFI/core 逐字节一致性用例。
+
+## OCR O1：PC 引擎 spike
+
+- `mistaka-bridge-tauri` 新增 `ocr_engine_pc` 与 feature `ocr-ocrs`：默认 feature 不编译 OCR，`ocr_image` / `rerun_ocr` 返回 `OcrEngineUnavailable`；显式开启后使用纯 Rust `ocrs-cjk 0.1.0` + RTen/ONNX。
+- 已放弃 Tesseract：`tesseract-rs 0.4.2` 的 `build-tesseract` 在 build.rs 里联网下载 Leptonica/Tesseract/tessdata，不满足 G4。官方 ocrs 只支持拉丁字母，中文用 `ocrs-cjk` fork + PaddleOCR PP-OCRv5 模型。
+- 模型由 `scripts/download-ocr-models.sh` 本地预置到 `apps/desktop/src-tauri/resources/models/`（detection + recognition + alphabet），`tauri.conf.json` 映射到运行时 `models/`；文件不提交，构建期零下载，缺失时返回 `OCR_MODEL_NOT_PACKED`。
+- 预处理参数按 §10.1 写入 spike：`decode_and_downscale` 解码为 RGB，长边 > 2000 时 Lanczos3 降采样；原图不覆盖。EXIF 旋正待 O4。
+- 命令纪律：`ocr_image` 只接收 `attachment_id` / `lang`；core 从 DB 取 `rel_path`，`spawn_blocking` 内完成解码与识别，返回 OcrPayload JSON，不写库。`rerun_ocr` 另写一条 `ocr_runs`，不覆盖旧记录。
+- CI：`workflow_dispatch` 增加 `enable_ocr` 布尔输入，仓库 Variables 也可设 `ENABLE_OCR=true`；三个桌面 job 在启用时先跑 `scripts/download-ocr-models.sh`，再用 `npm run tauri:build -- --features ocr-ocrs`。默认构建不受影响、断网可用。启用 OCR 的 Release tag 追加 `-ocr` 后缀以区分产物。
+- 验证：默认 feature 的 `cargo fmt --check` + `cargo clippy --workspace --all-targets --release -- -D warnings` 通过；`cargo test --release --workspace` 24 passed；`npm run build` 通过。
+- `ocr-ocrs` feature 的 Rust/ONNX 代码编译通过后，仍需在本机跑 `bash scripts/download-ocr-models.sh` 并用 golden 图集验证中文召回；未完成前 O1 尚未达到「中文识别跑通」的完整验收。
+
 ## GitHub Actions CI / Release
 
 - `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；`rust` + Linux / macOS / Windows 桌面端 + Android 全部按 release 验证。

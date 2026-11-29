@@ -27,13 +27,21 @@ impl Sandbox {
         let repo = Arc::new(SqliteRepo::open(&self.db()).unwrap());
         let store = Arc::new(FsAttachmentStore::new(&self.dir).unwrap());
         let accounts = repo.clone();
-        AppCore::new(repo, accounts, store, Arc::new(FakeClock { fixed }))
+        let ocr_runs = repo.clone();
+        AppCore::new(
+            repo,
+            accounts,
+            store,
+            Arc::new(FakeClock { fixed }),
+            ocr_runs,
+        )
     }
     fn core(&self) -> AppCore {
         let repo = Arc::new(SqliteRepo::open(&self.db()).unwrap());
         let accounts = repo.clone();
         let store = Arc::new(FsAttachmentStore::new(&self.dir).unwrap());
-        AppCore::new(repo, accounts, store, Arc::new(SystemClock))
+        let ocr_runs = repo.clone();
+        AppCore::new(repo, accounts, store, Arc::new(SystemClock), ocr_runs)
     }
 }
 impl Drop for Sandbox {
@@ -65,7 +73,7 @@ fn migration_is_idempotent() {
         assert_eq!(
             conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            2
+            3
         );
     }
 }
@@ -258,4 +266,65 @@ fn accounts_and_terms_isolate_data() {
             end_date: "2027-06-30".into(),
         })
         .is_err());
+}
+
+#[test]
+fn ocr_runs_append_is_additive_and_cascades() {
+    use mistaka_core::{
+        model::PendingImage,
+        ocr::{OcrEngineKind, OcrPayload, OcrRun},
+    };
+
+    let sb = Sandbox::new();
+    let core = sb.core();
+    let m = core.create(input(), vec![]).unwrap();
+    let with_image = core
+        .add_images(
+            m.id,
+            vec![PendingImage {
+                mime: "image/jpeg".into(),
+                bytes: vec![1, 2, 3],
+            }],
+        )
+        .unwrap();
+    let attachment_id = with_image.attachments[0].id;
+
+    let payload = OcrPayload {
+        attachment_id,
+        engine: OcrEngineKind::Mock,
+        lang: "chi_sim+eng".into(),
+        raw_text: "1. 求 x: 2x+1=5".into(),
+        blocks: vec![],
+        confidence: 0.91,
+        captured_at: Utc.with_ymd_and_hms(2026, 11, 28, 0, 0, 0).unwrap(),
+    };
+    let payload_json = serde_json::to_string(&payload).unwrap();
+    let draft_json = core.parse_ocr_draft(&payload_json).unwrap();
+    for id in [Uuid::new_v4(), Uuid::new_v4()] {
+        let run = OcrRun {
+            id,
+            attachment_id,
+            engine: OcrEngineKind::Mock,
+            lang: "chi_sim+eng".into(),
+            raw_text: payload.raw_text.clone(),
+            blocks: vec![],
+            confidence: 0.91,
+            draft_json: Some(draft_json.clone()),
+            created_at: Utc.with_ymd_and_hms(2026, 11, 28, 0, 0, 0).unwrap(),
+        };
+        core.append_ocr_run(&serde_json::to_string(&run).unwrap())
+            .unwrap();
+    }
+    assert_eq!(
+        core.ocr_runs_for_attachment(attachment_id).unwrap().len(),
+        2
+    );
+    let exported: serde_json::Value = serde_json::from_str(&core.export_json().unwrap()).unwrap();
+    assert_eq!(exported["ocr_runs"].as_array().unwrap().len(), 2);
+
+    core.delete(m.id).unwrap();
+    assert!(core
+        .ocr_runs_for_attachment(attachment_id)
+        .unwrap()
+        .is_empty());
 }

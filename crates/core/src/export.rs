@@ -1,12 +1,22 @@
 //! 导出格式：JSON 为完整快照，CSV 为表格视图（含 BOM，Excel 直接打开不乱码）。
 
+use serde::Serialize;
+
 use crate::{
     error::{AppError, Result},
     model::Mistake,
+    ocr::OcrRun,
 };
 
-pub fn to_json(mistakes: &[Mistake]) -> Result<String> {
-    serde_json::to_string_pretty(mistakes)
+/// 完整快照：OCR 文本与 blobs/ 一起备份，恢复后才能重跑识别。
+#[derive(Debug, Serialize)]
+pub struct ExportSnapshot<'a> {
+    pub mistakes: &'a [Mistake],
+    pub ocr_runs: &'a [OcrRun],
+}
+
+pub fn to_json(mistakes: &[Mistake], ocr_runs: &[OcrRun]) -> Result<String> {
+    serde_json::to_string_pretty(&ExportSnapshot { mistakes, ocr_runs })
         .map_err(|e| AppError::Io(format!("JSON 序列化失败: {e}")))
 }
 
@@ -84,8 +94,10 @@ mod tests {
 
     #[test]
     fn json_roundtrip() {
-        let json = to_json(&[sample()]).unwrap();
-        let back: Vec<Mistake> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back[0].tags, vec!["方程", "代数"]);
+        let json = to_json(&[sample()], &[]).unwrap();
+        let back: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(back["ocr_runs"].as_array().unwrap().is_empty());
+        let mistakes: Vec<Mistake> = serde_json::from_value(back["mistakes"].clone()).unwrap();
+        assert_eq!(mistakes[0].tags, vec!["方程", "代数"]);
     }
 }

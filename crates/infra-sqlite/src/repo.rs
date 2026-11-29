@@ -2,12 +2,13 @@
 
 use std::{path::Path, str::FromStr, sync::Mutex};
 
-use chrono::{DateTime, Datelike, Duration, Utc};
+use chrono::{DateTime, Datelike, Duration, TimeZone, Utc};
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use uuid::Uuid;
 
 use mistaka_core::{
     model::{Attachment, Mistake, MistakeFilter, ReviewState},
+    ocr::{OcrBlock, OcrEngineKind, OcrRun},
     ports::StatsRaw,
     AppError, Result,
 };
@@ -565,6 +566,26 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         Ok(())
     }
 
+    fn get_attachment(&self, attachment_id: Uuid) -> Result<Option<Attachment>> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let raw: Option<(String, String)> = conn
+            .query_row(
+                "SELECT a.rel_path, a.mime FROM attachments a
+                 JOIN mistakes m ON m.id = a.mistake_id
+                 WHERE a.id=?1 AND m.account_id=?2 AND m.term_id=?3",
+                params![attachment_id.to_string(), scope.0, scope.1],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db_err)?;
+        Ok(raw.map(|(rel_path, mime)| Attachment {
+            id: attachment_id,
+            rel_path,
+            mime,
+        }))
+    }
+
     fn remove_attachment(&self, mistake_id: Uuid, attachment_id: Uuid) -> Result<Attachment> {
         let conn = self.lock()?;
         let scope = self.scope()?;
@@ -686,5 +707,123 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         ids.iter()
             .map(|mid| load_mistake(&conn, mid, &scope).and_then(|m| m.ok_or(AppError::NotFound)))
             .collect()
+    }
+}
+
+fn engine_from_str(s: &str) -> Result<OcrEngineKind> {
+    match s {
+        "ocrs" => Ok(OcrEngineKind::Ocrs),
+        "mlkit" => Ok(OcrEngineKind::MlKit),
+        "mock" => Ok(OcrEngineKind::Mock),
+        other => Err(AppError::Database(format!("未知 OCR 引擎: {other}"))),
+    }
+}
+
+fn engine_str(kind: OcrEngineKind) -> &'static str {
+    match kind {
+        OcrEngineKind::Ocrs => "ocrs",
+        OcrEngineKind::MlKit => "mlkit",
+        OcrEngineKind::Mock => "mock",
+    }
+}
+
+fn load_run(row: &rusqlite::Row<'_>) -> std::result::Result<OcrRun, rusqlite::Error> {
+    let blocks_json: String = row.get("blocks_json")?;
+    let blocks: Vec<OcrBlock> = serde_json::from_str(&blocks_json).unwrap_or_default();
+    Ok(OcrRun {
+        id: Uuid::parse_str(&row.get::<_, String>("id")?).unwrap_or_else(|_| Uuid::nil()),
+        attachment_id: Uuid::parse_str(&row.get::<_, String>("attachment_id")?)
+            .unwrap_or_else(|_| Uuid::nil()),
+        engine: engine_from_str(&row.get::<_, String>("engine")?).unwrap_or(OcrEngineKind::Mock),
+        lang: row.get("lang")?,
+        raw_text: row.get("raw_text")?,
+        blocks,
+        confidence: row.get("confidence")?,
+        draft_json: row.get("draft_json")?,
+        created_at: parse_dt(&row.get::<_, String>("created_at")?)
+            .unwrap_or_else(|_| Utc.timestamp_opt(0, 0).unwrap()),
+    })
+}
+
+impl mistaka_core::ports::OcrRunRepo for SqliteRepo {
+    fn append(&self, run: &OcrRun) -> Result<()> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let belongs: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM attachments a
+                 JOIN mistakes m ON m.id = a.mistake_id
+                 WHERE a.id=?1 AND m.account_id=?2 AND m.term_id=?3",
+                params![run.attachment_id.to_string(), scope.0, scope.1],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        if belongs == 0 {
+            return Err(AppError::NotFound);
+        }
+        conn.execute(
+            "INSERT INTO ocr_runs
+               (id, attachment_id, engine, lang, raw_text, blocks_json, confidence, draft_json, created_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![
+                run.id.to_string(),
+                run.attachment_id.to_string(),
+                engine_str(run.engine),
+                run.lang,
+                run.raw_text,
+                serde_json::to_string(&run.blocks)
+                    .map_err(|e| AppError::Validation(format!("blocks 序列化失败: {e}")))?,
+                run.confidence,
+                run.draft_json,
+                run.created_at.to_rfc3339(),
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    fn list_for_attachment(&self, attachment_id: Uuid) -> Result<Vec<OcrRun>> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT o.id, o.attachment_id, o.engine, o.lang, o.raw_text,
+                        o.blocks_json, o.confidence, o.draft_json, o.created_at
+                 FROM ocr_runs o
+                 JOIN attachments a ON a.id = o.attachment_id
+                 JOIN mistakes m ON m.id = a.mistake_id
+                 WHERE o.attachment_id=?1 AND m.account_id=?2 AND m.term_id=?3
+                 ORDER BY o.created_at, o.id",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(
+                params![attachment_id.to_string(), scope.0, scope.1],
+                load_run,
+            )
+            .map_err(db_err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(db_err)
+    }
+
+    fn export_all(&self) -> Result<Vec<OcrRun>> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT o.id, o.attachment_id, o.engine, o.lang, o.raw_text,
+                        o.blocks_json, o.confidence, o.draft_json, o.created_at
+                 FROM ocr_runs o
+                 JOIN attachments a ON a.id = o.attachment_id
+                 JOIN mistakes m ON m.id = a.mistake_id
+                 WHERE m.account_id=?1 AND m.term_id=?2
+                 ORDER BY o.created_at, o.id",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![scope.0, scope.1], load_run)
+            .map_err(db_err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(db_err)
     }
 }

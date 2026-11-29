@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use tauri::{async_runtime::spawn_blocking, State};
+use tauri::{async_runtime::spawn_blocking, AppHandle, Manager, State};
 use uuid::Uuid;
 
 use mistaka_core::{
@@ -244,6 +244,89 @@ pub async fn submit_review(
 pub async fn get_stats(state: State<'_, AppState>, range: StatsRange) -> Result<StatsDto> {
     let core = state.core.clone();
     run(move || core.stats(range)).await
+}
+
+// ---- OCR：识别在宿主做，core 只解析与记录 ----
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn parse_ocr_draft(payload_json: String) -> Result<String> {
+    run(move || mistaka_core::ocr::parse_json(&payload_json)).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn append_ocr_run(state: State<'_, AppState>, run_json: String) -> Result<()> {
+    let core = state.core.clone();
+    run(move || core.append_ocr_run(&run_json)).await
+}
+
+/// 识别已落盘的附件原图。只返回 OcrPayload JSON，不写任何库表。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn ocr_image(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    attachment_id: String,
+    lang: Option<String>,
+) -> Result<String> {
+    let core = state.core.clone();
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|e| AppError::Io(format!("资源目录不可用: {e}")))?;
+    run(move || {
+        let id = Uuid::parse_str(&attachment_id)
+            .map_err(|e| AppError::Validation(format!("附件 id 无效: {e}")))?;
+        let attachment = core.attachment(id)?;
+        let bytes = core.read_attachment(&attachment.rel_path)?;
+        let prepared = crate::ocr_engine_pc::decode_and_downscale(&bytes)?;
+        let lang = lang.unwrap_or_else(|| "chi_sim+eng".into());
+        let recognized = crate::ocr_engine_pc::recognize(&prepared, &lang, &resource_dir)?;
+        let payload = mistaka_core::ocr::OcrPayload {
+            attachment_id: id,
+            engine: mistaka_core::ocr::OcrEngineKind::Ocrs,
+            lang,
+            raw_text: recognized.raw_text,
+            blocks: vec![],
+            confidence: recognized.confidence,
+            captured_at: chrono::Utc::now(),
+        };
+        serde_json::to_string(&payload)
+            .map_err(|e| AppError::Io(format!("OCR payload 序列化失败: {e}")))
+    })
+    .await
+}
+
+/// 重跑识别：生成新的 ocr_runs 记录，不覆盖旧记录。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn rerun_ocr(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    attachment_id: String,
+    lang: Option<String>,
+) -> Result<String> {
+    let core_for_run = state.core.clone();
+    let payload_json = ocr_image(app, state, attachment_id, lang).await?;
+    run(move || {
+        let payload: mistaka_core::ocr::OcrPayload = serde_json::from_str(&payload_json)
+            .map_err(|e| AppError::Validation(format!("OCR payload 解析失败: {e}")))?;
+        let draft_json = core_for_run.parse_ocr_draft(&payload_json)?;
+        let run = mistaka_core::ocr::OcrRun {
+            id: Uuid::new_v4(),
+            attachment_id: payload.attachment_id,
+            engine: payload.engine,
+            lang: payload.lang,
+            raw_text: payload.raw_text,
+            blocks: payload.blocks,
+            confidence: payload.confidence,
+            draft_json: Some(draft_json),
+            created_at: payload.captured_at,
+        };
+        core_for_run.append_ocr_run(
+            &serde_json::to_string(&run)
+                .map_err(|e| AppError::Io(format!("OCR run 序列化失败: {e}")))?,
+        )?;
+        Ok(payload_json)
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "camelCase")]

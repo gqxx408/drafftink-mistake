@@ -3,5 +3,6 @@
 //! 若直接定义在 crate 根，Rust 1.99 会把同名宏视为重复定义。
 
 pub mod commands;
+pub mod ocr_engine_pc;
 
 pub use commands::*;

@@ -4,6 +4,7 @@
 pub mod error;
 pub mod export;
 pub mod model;
+pub mod ocr;
 pub mod ports;
 pub mod service;
 pub mod srs;
