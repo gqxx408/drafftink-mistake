@@ -62,7 +62,26 @@
 - 验证：默认 feature 的 `cargo fmt --check` + `cargo clippy --workspace --all-targets --release -- -D warnings` 通过；`cargo test --release --workspace` 24 passed；`npm run build` 通过。
 - `ocr-ocrs` feature 的 Rust/ONNX 代码编译通过后，仍需在本机跑 `bash scripts/download-ocr-models.sh` 并用 golden 图集验证中文召回；未完成前 O1 尚未达到「中文识别跑通」的完整验收。
 
+## 公式软键盘
+
+- 桌面与 Android 均提供 35 个 LaTeX 片段，分组为「常用 / 关系 / 希腊」：根式（含 n 次方根）、分式、上下标、自动缩放括号、矩阵、求和、积分、极限、关系符、希腊字母。
+- 片段契约双端一致：插入时若不在 `$...$` 内自动包裹；自动选中第一个 `□` 占位符；「下一个空位」循环跳转。桌面提供 KaTeX 实时预览，Android 录入预览沿用文本展示。
+- 作用域：题目名称、题干、我的答案、正确答案、解析/反思；不写入 core，不改变 FFI 契约。
+- 验证：`npm run build`、`./gradlew :app:assembleRelease`、35/35 片段 parity 检查、`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`（24 passed）全部通过。
+
+## GitCode 镜像发布
+
+- Release job 在 GitHub Release 完成后，把同一 commit/tag 推送到 GitCode 镜像，并在 GitCode 创建 Release、上传全部安装包/APK 资产。
+- 默认仓库：`git@gitcode.com:gcw_NQzkwjK0/drafftink-mistakes.git`；可用仓库变量 `GITCODE_REPO_URL` / `GITCODE_BRANCH` / `GITCODE_API_BASE` 覆盖。
+- 认证：优先使用 `GITCODE_SSH_KEY` 走 SSH；未提供时用 `GITCODE_TOKEN` 走 HTTPS。创建 Release 与上传资产始终需要 `GITCODE_TOKEN`（GitCode v5 API，`access_token` 查询参数）。密钥只从 GitHub Secrets 读取。
+- 脚本：`scripts/push-gitcode-tag.sh`、`scripts/publish-gitcode-release.py`；资产筛选后缀 `.apk/.appimage/.deb/.dmg/.exe/.msi/.rpm/.tar.gz/.zip`，已存在资产会跳过。
+- 验证：workflow YAML 解析、两个脚本语法、SSH/HTTPS URL 解析、资产发现、本地模拟 GitCode API 的创建 Release + 两个资产 PUT 上传均通过，且 token 未出现在输出中。
+
 ## GitHub Actions CI / Release
+
+- Release job 现在同步发布到 GitCode 镜像 `https://gitcode.com/gcw_NQzkwjK0/drafftink-mistakes.git`：同一个 tag 先 push 到镜像，再调用 GitCode v5 API 创建/复用 Release 并上传产物。
+- 需要仓库 Secret `GITCODE_TOKEN`（GitCode 用户访问令牌，具备仓库写权限）。可选 Variables：`GITCODE_REPO_URL`、`GITCODE_API_BASE`。token 只经环境变量与 HTTP 参数传递，不落到产物或日志。
+- `nightly` 通道映射 GitCode `pre`，`stable` 映射 `latest`；Release tag 与 GitHub 保持一致（OCR 构建带 `-ocr` 后缀）。
 
 - `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；`rust` + Linux / macOS / Windows 桌面端 + Android 全部按 release 验证。
 - 桌面端分平台产物：Linux 出 `deb` / `rpm` / `AppImage`；macOS 出 `dmg` + `.app`；Windows 出 NSIS `exe` + `msi`。

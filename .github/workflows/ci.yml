@@ -475,6 +475,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # GitCode tag 指向本次 GitHub Release 的同一 commit，避免镜像默认分支滞后。
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Compute release version
         id: version
         env:
@@ -515,6 +520,17 @@ jobs:
           echo "flavor=${FLAVOR}" >> "$GITHUB_OUTPUT"
           echo "Release tag: ${TAG}"
 
+      - name: Push tag to GitCode mirror
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          GITCODE_SSH_KEY: ${{ secrets.GITCODE_SSH_KEY }}
+          GITCODE_REPO_URL: ${{ vars.GITCODE_REPO_URL || 'git@gitcode.com:gcw_NQzkwjK0/drafftink-mistakes.git' }}
+          GITCODE_BRANCH: ${{ vars.GITCODE_BRANCH || 'main' }}
+          TAG: ${{ steps.version.outputs.tag }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: bash scripts/push-gitcode-tag.sh
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -540,3 +556,21 @@ jobs:
             release-assets/**/*.AppImage
             release-assets/**/*.appimage
             release-assets/**/*.apk
+
+      - name: Publish release and assets to GitCode
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          GITCODE_REPO_URL: ${{ vars.GITCODE_REPO_URL || 'git@gitcode.com:gcw_NQzkwjK0/drafftink-mistakes.git' }}
+          GITCODE_API_BASE: ${{ vars.GITCODE_API_BASE || 'https://api.gitcode.com' }}
+          TAG: ${{ steps.version.outputs.tag }}
+          COMMIT_SHA: ${{ github.sha }}
+          RELEASE_NAME: ${{ steps.version.outputs.channel }} ${{ steps.version.outputs.date }}-${{ steps.version.outputs.seq }}${{ steps.version.outputs.flavor }}
+          RELEASE_STATUS: ${{ steps.version.outputs.channel }}
+          RELEASE_BODY: |
+            Mirrored from GitHub release: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.version.outputs.tag }}
+            Commit: ${{ github.sha }}
+            Channel: ${{ steps.version.outputs.channel }}
+            OCR build: ${{ env.ENABLE_OCR }}
+          ASSETS_DIR: release-assets
+        shell: bash
+        run: python3 scripts/publish-gitcode-release.py

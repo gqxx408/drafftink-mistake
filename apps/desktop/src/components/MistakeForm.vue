@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import FormulaKeyboard from './FormulaKeyboard.vue'
 import type { Mistake, MistakeInput, PendingImage } from '../types'
 import { KINDS, SUBJECTS } from '../types'
+import { insertMathSnippet, nextPlaceholder } from '../utils/mathKeyboard'
+import { renderRichText } from '../utils/markdown'
 
 const props = defineProps<{ initial?: Mistake | null; submitting?: boolean }>()
 const emit = defineEmits<{
@@ -21,6 +24,20 @@ const form = reactive<MistakeInput>(blank())
 const tagDraft = ref('')
 const images = ref<PendingImage[]>([])
 const previews = ref<string[]>([])
+
+type MathField = 'title' | 'stem' | 'my_answer' | 'correct_answer' | 'analysis'
+const mathFields: { key: MathField; label: string }[] = [
+  { key: 'title', label: '题目名称' },
+  { key: 'stem', label: '题干' },
+  { key: 'my_answer', label: '我的答案' },
+  { key: 'correct_answer', label: '正确答案' },
+  { key: 'analysis', label: '解析 / 反思' },
+]
+const activeMathField = ref<MathField>('stem')
+const fieldEls: Record<MathField, HTMLInputElement | HTMLTextAreaElement | null> = {
+  title: null, stem: null, my_answer: null, correct_answer: null, analysis: null,
+}
+const mathPreview = computed(() => renderRichText(form[activeMathField.value] || '公式预览…'))
 
 watch(() => props.initial, (m) => {
   Object.assign(form, m ? {
@@ -42,6 +59,38 @@ function addTag() {
   tagDraft.value = ''
 }
 function insertFormula(text: string) { form.stem += text }
+
+function setFieldRef(key: MathField) {
+  return (el: unknown) => {
+    fieldEls[key] = (el as HTMLInputElement | HTMLTextAreaElement | null)
+  }
+}
+function focusField(key: MathField) { activeMathField.value = key }
+async function applyInsertion(key: MathField, result: { text: string; selectionStart: number; selectionEnd: number }) {
+  form[key] = result.text
+  await nextTick()
+  const el = fieldEls[key]
+  if (el) {
+    el.focus()
+    el.setSelectionRange(result.selectionStart, result.selectionEnd)
+  }
+}
+function onMathInsert(template: string) {
+  const key = activeMathField.value
+  const el = fieldEls[key]
+  const text = form[key] || ''
+  const start = el?.selectionStart ?? text.length
+  const end = el?.selectionEnd ?? start
+  applyInsertion(key, insertMathSnippet(text, start, end, template))
+}
+function onNextPlaceholder() {
+  const key = activeMathField.value
+  const el = fieldEls[key]
+  const text = form[key] || ''
+  const caret = el?.selectionEnd ?? text.length
+  const result = nextPlaceholder(text, caret)
+  if (result) applyInsertion(key, result)
+}
 function reset() {
   Object.assign(form, blank())
   images.value = []
@@ -80,22 +129,30 @@ function submit() { emit('submit', { ...form }, images.value) }
       </div>
       <div class="fitem full">
         <label>题目名称<span class="req">*</span></label>
-        <input v-model="form.title" class="inp" placeholder="例：一元一次方程去分母" maxlength="80">
+        <input :ref="setFieldRef('title')" v-model="form.title" class="inp" placeholder="例：一元一次方程去分母" maxlength="80" @focus="focusField('title')">
       </div>
       <div class="fitem full">
         <label>题干<span class="req">*</span> <span class="hintline">支持 $...$ 公式，由 KaTeX 渲染</span></label>
-        <textarea v-model="form.stem" class="inp" placeholder="粘贴或输入题目，可插入公式…" />
+        <textarea :ref="setFieldRef('stem')" v-model="form.stem" class="inp" placeholder="粘贴或输入题目，可插入公式…" @focus="focusField('stem')" />
         <div style="display: flex; gap: 6px; margin-top: 2px">
           <button class="btn btn-outline sm" @click="insertFormula('$x^2$')">插入公式</button>
           <button class="btn btn-outline sm" @click="insertFormula('◆')">插入图形标记</button>
           <button class="btn btn-outline sm" @click="form.stem = ''">清空</button>
         </div>
       </div>
-      <div class="fitem"><label>我的答案</label><input v-model="form.my_answer" class="inp" placeholder="当时写错的答案"></div>
-      <div class="fitem"><label>正确答案</label><input v-model="form.correct_answer" class="inp" placeholder="标准答案"></div>
+      <div class="fitem"><label>我的答案</label><input :ref="setFieldRef('my_answer')" v-model="form.my_answer" class="inp" placeholder="当时写错的答案" @focus="focusField('my_answer')"></div>
+      <div class="fitem"><label>正确答案</label><input :ref="setFieldRef('correct_answer')" v-model="form.correct_answer" class="inp" placeholder="标准答案" @focus="focusField('correct_answer')"></div>
       <div class="fitem full">
         <label>解析 / 反思</label>
-        <textarea v-model="form.analysis" class="inp" style="min-height: 70px" placeholder="错在哪一步？下次注意什么？" />
+        <textarea :ref="setFieldRef('analysis')" v-model="form.analysis" class="inp" style="min-height: 70px" placeholder="错在哪一步？下次注意什么？" @focus="focusField('analysis')" />
+      </div>
+      <div class="fitem full">
+        <label>公式输入</label>
+        <FormulaKeyboard @insert="onMathInsert" @next="onNextPlaceholder" />
+        <div class="math-preview-line">
+          <span>当前字段：{{ mathFields.find((f) => f.key === activeMathField)?.label }}</span>
+          <span class="math-preview" v-html="mathPreview" />
+        </div>
       </div>
       <div class="fitem">
         <label>难度</label>

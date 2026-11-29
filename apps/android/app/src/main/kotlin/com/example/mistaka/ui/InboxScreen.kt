@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,11 +46,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardActions
@@ -70,6 +73,44 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
     var tagDraft by remember { mutableStateOf("") }
     var showPreview by remember { mutableStateOf(true) }
     val context = LocalContext.current
+
+    var activeMathField by remember { mutableStateOf(MathField.STEM) }
+    var titleValue by remember { mutableStateOf(TextFieldValue(form.title)) }
+    var stemValue by remember { mutableStateOf(TextFieldValue(form.stem)) }
+    var myAnswerValue by remember { mutableStateOf(TextFieldValue(form.myAnswer)) }
+    var correctAnswerValue by remember { mutableStateOf(TextFieldValue(form.correctAnswer)) }
+    var analysisValue by remember { mutableStateOf(TextFieldValue(form.analysis)) }
+
+    LaunchedEffect(form) {
+        if (titleValue.text != form.title) titleValue = titleValue.copy(text = form.title)
+        if (stemValue.text != form.stem) stemValue = stemValue.copy(text = form.stem)
+        if (myAnswerValue.text != form.myAnswer) myAnswerValue = myAnswerValue.copy(text = form.myAnswer)
+        if (correctAnswerValue.text != form.correctAnswer) correctAnswerValue = correctAnswerValue.copy(text = form.correctAnswer)
+        if (analysisValue.text != form.analysis) analysisValue = analysisValue.copy(text = form.analysis)
+    }
+
+    fun valueFor(field: MathField) = when (field) {
+        MathField.TITLE -> titleValue
+        MathField.STEM -> stemValue
+        MathField.MY_ANSWER -> myAnswerValue
+        MathField.CORRECT_ANSWER -> correctAnswerValue
+        MathField.ANALYSIS -> analysisValue
+    }
+    fun updateValue(field: MathField, value: TextFieldValue) {
+        when (field) {
+            MathField.TITLE -> { titleValue = value; vm.updateForm { it.copy(title = value.text) } }
+            MathField.STEM -> { stemValue = value; vm.updateForm { it.copy(stem = value.text) } }
+            MathField.MY_ANSWER -> { myAnswerValue = value; vm.updateForm { it.copy(myAnswer = value.text) } }
+            MathField.CORRECT_ANSWER -> { correctAnswerValue = value; vm.updateForm { it.copy(correctAnswer = value.text) } }
+            MathField.ANALYSIS -> { analysisValue = value; vm.updateForm { it.copy(analysis = value.text) } }
+        }
+    }
+    fun insertMath(template: String) {
+        updateValue(activeMathField, MathKeyboardSpec.insert(valueFor(activeMathField), template))
+    }
+    fun nextMathPlaceholder() {
+        MathKeyboardSpec.nextPlaceholder(valueFor(activeMathField))?.let { updateValue(activeMathField, it) }
+    }
 
     var cameraFile by remember { mutableStateOf<File?>(null) }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -128,11 +169,12 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
                                 vm.updateForm { f -> f.copy(subject = it) }
                             }
                         }
-                        Field("题目名称 *", form.title, { v -> vm.updateForm { it.copy(title = v) } }, "例：一元一次方程去分母")
-                        Field("题干 * · 支持公式", form.stem, { v -> vm.updateForm { it.copy(stem = v) } }, "粘贴或输入题目…", lines = 3)
-                        Field("我的答案", form.myAnswer, { v -> vm.updateForm { it.copy(myAnswer = v) } }, "当时写错的答案")
-                        Field("正确答案", form.correctAnswer, { v -> vm.updateForm { it.copy(correctAnswer = v) } }, "标准答案")
-                        Field("解析 / 反思", form.analysis, { v -> vm.updateForm { it.copy(analysis = v) } }, "错在哪一步？下次注意什么？", lines = 3)
+                        Field("题目名称 *", titleValue, { updateValue(MathField.TITLE, it) }, "例：一元一次方程去分母", onFocus = { activeMathField = MathField.TITLE })
+                        Field("题干 * · 支持公式", stemValue, { updateValue(MathField.STEM, it) }, "粘贴或输入题目…", lines = 3, onFocus = { activeMathField = MathField.STEM })
+                        Field("我的答案", myAnswerValue, { updateValue(MathField.MY_ANSWER, it) }, "当时写错的答案", onFocus = { activeMathField = MathField.MY_ANSWER })
+                        Field("正确答案", correctAnswerValue, { updateValue(MathField.CORRECT_ANSWER, it) }, "标准答案", onFocus = { activeMathField = MathField.CORRECT_ANSWER })
+                        Field("解析 / 反思", analysisValue, { updateValue(MathField.ANALYSIS, it) }, "错在哪一步？下次注意什么？", lines = 3, onFocus = { activeMathField = MathField.ANALYSIS })
+                        FormulaKeyboard(onInsert = ::insertMath, onNext = ::nextMathPlaceholder)
                     }
                 }
                 PreviewToggle(showPreview) { showPreview = !showPreview }
@@ -301,6 +343,40 @@ private fun Field(
                 onValueChange = onValueChange,
                 placeholder = { Text(placeholder, color = c.text3, fontSize = 13.sp) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                maxLines = lines,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = c.surface2, unfocusedContainerColor = c.surface2,
+                    focusedTextColor = c.text, unfocusedTextColor = c.text,
+                    cursorColor = c.primary, focusedBorderColor = c.primary, unfocusedBorderColor = c.line2,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Field(
+    label: String,
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    lines: Int = 1,
+    extra: (@Composable () -> Unit)? = null,
+    onFocus: () -> Unit = {},
+) {
+    val c = LocalAppColors.current
+    Column(modifier = Modifier.padding(bottom = 12.dp)) {
+        Text(label, color = c.text2, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 6.dp))
+        if (extra != null) {
+            extra()
+        } else {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                placeholder = { Text(placeholder, color = c.text3, fontSize = 13.sp) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).onFocusChanged { if (it.isFocused) onFocus() },
                 maxLines = lines,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
