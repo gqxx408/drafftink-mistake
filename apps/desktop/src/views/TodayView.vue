@@ -148,7 +148,7 @@ async function resetToday() {
           </div>
 
           <div class="qcard-title">{{ current.title }}</div>
-          <div class="qstem" v-html="renderRichText(current.stem)" />
+          <div class="qstem" v-html="renderRichText(current.stem, true)" />
           <img v-for="a in current.attachments" :key="a.id" v-show="attachmentUrls[a.id]"
             class="attachment-img" :src="attachmentUrls[a.id]" :alt="a.mime" />
 
@@ -156,14 +156,14 @@ async function resetToday() {
             <div class="answer-grid">
               <div class="answer-box wrong">
                 <div class="t"><AppIcon name="i-x" size="sm" /> 我的答案</div>
-                <div class="v" v-html="renderRichText(current.my_answer || '—')" />
+                <div class="v" v-html="renderRichText(current.my_answer || '—', true)" />
               </div>
               <div class="answer-box right">
                 <div class="t"><AppIcon name="i-check" size="sm" /> 正确答案</div>
-                <div class="v" v-html="renderRichText(current.correct_answer || '—')" />
+                <div class="v" v-html="renderRichText(current.correct_answer || '—', true)" />
               </div>
             </div>
-            <div class="analysis"><b>解析 · </b><span v-html="renderRichText(current.analysis || '暂无解析')" /></div>
+            <div class="analysis"><b>解析 · </b><span v-html="renderRichText(current.analysis || '暂无解析', true)" /></div>
           </div>
 
           <div class="qcard-actions">

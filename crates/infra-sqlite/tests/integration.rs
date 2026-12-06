@@ -178,6 +178,37 @@ fn star_filter_and_cascade_delete() {
 }
 
 #[test]
+fn attachment_read_rejects_path_traversal() {
+    use mistaka_core::ports::AttachmentStore;
+
+    let sb = Sandbox::new();
+    let store = FsAttachmentStore::new(&sb.dir).unwrap();
+    // 正常相对路径可用。
+    let a = store.save("image/png", b"abc").unwrap();
+    assert_eq!(store.read(&a.rel_path).unwrap(), b"abc");
+
+    // 文件名中带连续点是合法的，不应被误杀（旧实现用 contains("..") 会拒绝）。
+    let dotted = store.save("image/png", b"dotted").unwrap();
+    assert!(store.read(&dotted.rel_path).is_ok());
+
+    // 越界路径必须全部拒绝：旧实现只查 / 与 ..，Windows 盘符路径会穿出去。
+    for bad in [
+        "/etc/passwd",
+        r"..\secret.txt",
+        "a/b.png",
+        "C:/Windows/win.ini",
+        "C:secret.txt",
+        r"\\server\share\x",
+        "",
+        ".",
+        "..",
+    ] {
+        assert!(store.read(bad).is_err(), "路径穿越未被拒绝: {bad}");
+        assert!(store.remove(bad).is_err(), "删除越界路径未被拒绝: {bad}");
+    }
+}
+
+#[test]
 fn backup_creates_readable_copy() {
     let sb = Sandbox::new();
     let core = sb.core();

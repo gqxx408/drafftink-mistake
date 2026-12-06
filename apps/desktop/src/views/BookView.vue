@@ -207,7 +207,7 @@ function printSelfTest() {
           <span class="stars" v-html="starHtml(detail.mistake.difficulty)" />
         </div>
         <div style="font-size: 17px; font-weight: 700; margin-bottom: 12px">{{ detail.mistake.title }}</div>
-        <div class="qstem" v-html="renderRichText(detail.mistake.stem)" style="font-size: 14px" />
+        <div class="qstem" v-html="renderRichText(detail.mistake.stem, true)" style="font-size: 14px" />
         <div class="d-section" style="margin-top: 20px">
           <div class="d-label">知识点标签</div>
           <span v-for="t in detail.mistake.tags" :key="t" class="chip tag solid" style="margin-right: 6px">{{ t }}</span>
@@ -215,13 +215,13 @@ function printSelfTest() {
         <div class="d-section">
           <div class="d-label">答案对照</div>
           <div class="d-answer wrong">
-            <div class="t">我的答案</div><span v-html="renderRichText(detail.mistake.my_answer || '—')" />
+            <div class="t">我的答案</div><span v-html="renderRichText(detail.mistake.my_answer || '—', true)" />
           </div>
           <div class="d-answer right">
-            <div class="t">正确答案</div><span v-html="renderRichText(detail.mistake.correct_answer || '—')" />
+            <div class="t">正确答案</div><span v-html="renderRichText(detail.mistake.correct_answer || '—', true)" />
           </div>
           <div class="analysis" style="font-size: 12.5px">
-            <b>解析 · </b><span v-html="renderRichText(detail.mistake.analysis || '暂无')" />
+            <b>解析 · </b><span v-html="renderRichText(detail.mistake.analysis || '暂无', true)" />
           </div>
         </div>
         <div class="d-section">

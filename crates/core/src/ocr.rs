@@ -175,11 +175,11 @@ fn strip_prefix(line: &str) -> String {
     if bytes.first().is_some_and(|b| b.is_ascii_digit()) {
         let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
         let after = &s[digits.len()..];
-        if matches!(
-            after.chars().next(),
-            Some('.' | '、' | '．' | ')' | '）' | '：' | ':')
-        ) {
-            s = after[1..].trim_start();
+        if let Some(mark) = after.chars().next() {
+            if matches!(mark, '.' | '、' | '．' | ')' | '）' | '：' | ':') {
+                // 全角标点占多个字节：按字符长度切，不能写死 [1..]。
+                s = after[mark.len_utf8()..].trim_start();
+            }
         }
     } else if s.starts_with('（') || s.starts_with('(') {
         let wide = s.starts_with('（');
@@ -527,5 +527,17 @@ mod tests {
         empty.attachment_id = Uuid::new_v4();
         let d = parse_to_draft(empty).unwrap();
         assert!(d.warnings.contains(&OcrWarning::EmptyResult));
+    }
+
+    #[test]
+    fn fullwidth_number_prefix_does_not_panic() {
+        // 中文 OCR 最常见的题号格式：数字 + 全角标点，均是多字节字符。
+        // 早期实现用 after[1..] 切字节，会在字符中间切分导致 panic。
+        for text in ["1、已知 x 的值", "2．求 y", "3）计算 3/4", "4：证明"] {
+            let mut p = payload(text, 0.9);
+            p.attachment_id = Uuid::new_v4();
+            let d = parse_to_draft(p).unwrap();
+            assert!(!d.stem.value.is_empty(), "题号被误删: {text}");
+        }
     }
 }

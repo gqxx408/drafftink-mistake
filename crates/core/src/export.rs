@@ -21,10 +21,17 @@ pub fn to_json(mistakes: &[Mistake], ocr_runs: &[OcrRun]) -> Result<String> {
 }
 
 fn csv_cell(s: &str) -> String {
-    if s.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", s.replace('"', "\"\""))
+    // 防止 CSV/Excel 公式注入：题干等字段是用户输入，以 = + - @ 开头会被
+    // 表格软件当作公式执行。前置单引号使其按文本处理。
+    let neutralized = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{s}")
     } else {
         s.to_string()
+    };
+    if neutralized.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", neutralized.replace('"', "\"\""))
+    } else {
+        neutralized
     }
 }
 
@@ -90,6 +97,18 @@ mod tests {
         assert!(csv.starts_with('\u{feff}'));
         assert!(csv.contains("\"解 x,\"\"y\"\"\""));
         assert!(csv.lines().count() == 2);
+    }
+
+    #[test]
+    fn csv_neutralizes_formula_injection() {
+        let mut m = sample();
+        m.title = "=1+1".into();
+        m.stem = "@SUM(A1:A9)".into();
+        m.my_answer = "-2+3".into();
+        let csv = to_csv(&[m]);
+        assert!(csv.contains("'=1+1"), "未在公式前加单引号: {csv}");
+        assert!(csv.contains("'@SUM(A1:A9)"), "未在公式前加单引号: {csv}");
+        assert!(csv.contains("'-2+3"), "未在公式前加单引号: {csv}");
     }
 
     #[test]

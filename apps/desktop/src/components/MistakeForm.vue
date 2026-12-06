@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import FormulaEditor from './FormulaEditor.vue'
 import FormulaKeyboard from './FormulaKeyboard.vue'
 import type { Mistake, MistakeInput, PendingImage } from '../types'
 import { KINDS, SUBJECTS } from '../types'
@@ -34,10 +35,13 @@ const mathFields: { key: MathField; label: string }[] = [
   { key: 'analysis', label: '解析 / 反思' },
 ]
 const activeMathField = ref<MathField>('stem')
+const formulaMode = ref<'visual' | 'source'>('visual')
+const structuredEditor = ref<{ insertTemplate: (template: string) => void } | null>(null)
 const fieldEls: Record<MathField, HTMLInputElement | HTMLTextAreaElement | null> = {
   title: null, stem: null, my_answer: null, correct_answer: null, analysis: null,
 }
-const mathPreview = computed(() => renderRichText(form[activeMathField.value] || '公式预览…'))
+const mathPreview = computed(() => renderRichText(form[activeMathField.value] || '公式预览…', true))
+const stemPreview = computed(() => renderRichText(form.stem || '题干渲染预览…', true))
 
 watch(() => props.initial, (m) => {
   Object.assign(form, m ? {
@@ -77,6 +81,10 @@ async function applyInsertion(key: MathField, result: { text: string; selectionS
 }
 function onMathInsert(template: string) {
   const key = activeMathField.value
+  if (key === 'stem' && formulaMode.value === 'visual') {
+    structuredEditor.value?.insertTemplate(template)
+    return
+  }
   const el = fieldEls[key]
   const text = form[key] || ''
   const start = el?.selectionStart ?? text.length
@@ -132,8 +140,33 @@ function submit() { emit('submit', { ...form }, images.value) }
         <input :ref="setFieldRef('title')" v-model="form.title" class="inp" placeholder="例：一元一次方程去分母" maxlength="80" @focus="focusField('title')">
       </div>
       <div class="fitem full">
-        <label>题干<span class="req">*</span> <span class="hintline">支持 $...$ 公式，由 KaTeX 渲染</span></label>
-        <textarea :ref="setFieldRef('stem')" v-model="form.stem" class="inp" placeholder="粘贴或输入题目，可插入公式…" @focus="focusField('stem')" />
+        <label>
+          题干<span class="req">*</span>
+          <span class="formula-mode-switch">
+            <button :class="{ on: formulaMode === 'visual' }" @click="formulaMode = 'visual'">二维编辑</button>
+            <button :class="{ on: formulaMode === 'source' }" @click="formulaMode = 'source'">LaTeX 源码</button>
+          </span>
+        </label>
+        <FormulaEditor
+          v-if="formulaMode === 'visual'"
+          ref="structuredEditor"
+          :model-value="form.stem"
+          placeholder="输入题干，点击“分式/根式”插入二维公式…"
+          @update:model-value="form.stem = $event"
+          @focus="focusField('stem')"
+        />
+        <textarea
+          v-else
+          :ref="setFieldRef('stem')"
+          v-model="form.stem"
+          class="inp"
+          placeholder="粘贴或输入 LaTeX 源码，使用 $...$ 包裹公式…"
+          @focus="focusField('stem')"
+        />
+        <div class="stem-render-preview">
+          <span class="preview-tag">学生看到的效果</span>
+          <div class="stem-render-body" v-html="stemPreview" />
+        </div>
         <div style="display: flex; gap: 6px; margin-top: 2px">
           <button class="btn btn-outline sm" @click="insertFormula('$x^2$')">插入公式</button>
           <button class="btn btn-outline sm" @click="insertFormula('◆')">插入图形标记</button>

@@ -51,9 +51,11 @@ const weakTags = computed(() => {
 })
 
 const trendPts = computed(() => {
-  const rows: MasteryPoint[] = store.stats?.mastery_series ?? []
+  const rows: MasteryPoint[] = (store.stats?.mastery_series ?? []).slice(-7)
   if (!rows.length) return []
-  return rows.slice(-7).map((p, i) => ({
+  // x 轴分母必须与显示的点数一致：用 rows.length 会让 7 个点按全部周数铺开，
+  // 曲线只画半幅，且与下方按 trendLabels.length 定位的标签错位。
+  return rows.map((p, i) => ({
     x: 30 + i * (520 / Math.max(rows.length - 1, 1)),
     y: 135 - (Math.min(p.rate, 100) / 100) * 105,
   }))

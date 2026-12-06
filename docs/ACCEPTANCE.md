@@ -69,6 +69,19 @@
 - 作用域：题目名称、题干、我的答案、正确答案、解析/反思；不写入 core，不改变 FFI 契约。
 - 验证：`npm run build`、`./gradlew :app:assembleRelease`、35/35 片段 parity 检查、`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`（24 passed）全部通过。
 
+## 二维公式编辑
+
+- 桌面与 Android 题干录入均提供「二维编辑 / LaTeX 源码」切换，默认二维编辑。
+- 轻量 AST 覆盖 `\frac`、`\sqrt`、`\sqrt[n]`、上下标、`\left...\right` 括号/绝对值、`pmatrix` 矩阵、`\sum/\int/\lim` 大型运算符；均渲染为带独立输入槽位的二维控件，节点可嵌套。编辑结果仍序列化为 `$...$` LaTeX，core/FFI 契约不变。
+- 未识别的 LaTeX 退化为文本节点；源码模式可粘贴复杂公式，切回二维后已解析部分自动变成结构化控件。
+- 验证：AST 10 个公式样例 + 7 个软键盘模板的解析/序列化往返 0 失败；`npm run build`、`./gradlew :app:assembleRelease`、`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`（27 passed）通过。
+
+## KaTeX 题干预览
+
+- 录入区是 LaTeX 源码 `textarea`，不可直接渲染；题干输入框下方新增「学生看到的效果」实时预览卡片，明确区分源码与最终效果。
+- 预览时把公式里的录入占位符 `□` 转换为 `\square`，避免 KaTeX 对 Unicode 字符的警告；复习卡、错题详情和草稿预览均启用该转换。
+- 验证：`npm run build`、`cargo fmt --all -- --check`、`cargo test --release --workspace`（27 passed）通过。
+
 ## GitCode 镜像发布
 
 - Release job 在 GitHub Release 完成后，把同一 commit/tag 推送到 GitCode 镜像，并在 GitCode 创建 Release、上传全部安装包/APK 资产。

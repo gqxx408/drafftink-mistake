@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +76,7 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
     val context = LocalContext.current
 
     var activeMathField by remember { mutableStateOf(MathField.STEM) }
+    var formulaMode by remember { mutableStateOf("visual") }
     var titleValue by remember { mutableStateOf(TextFieldValue(form.title)) }
     var stemValue by remember { mutableStateOf(TextFieldValue(form.stem)) }
     var myAnswerValue by remember { mutableStateOf(TextFieldValue(form.myAnswer)) }
@@ -170,7 +172,28 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
                             }
                         }
                         Field("题目名称 *", titleValue, { updateValue(MathField.TITLE, it) }, "例：一元一次方程去分母", onFocus = { activeMathField = MathField.TITLE })
-                        Field("题干 * · 支持公式", stemValue, { updateValue(MathField.STEM, it) }, "粘贴或输入题目…", lines = 3, onFocus = { activeMathField = MathField.STEM })
+                        Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                            Text("题干 * · 支持公式", color = c.text2, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 6.dp))
+                            Row(modifier = Modifier.padding(bottom = 6.dp)) {
+                                OutlinedButton(onClick = { formulaMode = "visual" }, modifier = Modifier.padding(end = 6.dp)) {
+                                    Text("二维编辑", fontSize = 10.sp, color = if (formulaMode == "visual") c.primary else c.text2)
+                                }
+                                OutlinedButton(onClick = { formulaMode = "source" }) {
+                                    Text("LaTeX 源码", fontSize = 10.sp, color = if (formulaMode == "source") c.primary else c.text2)
+                                }
+                            }
+                            if (formulaMode == "visual") {
+                                FormulaEditor(
+                                    value = stemValue.text,
+                                    onValueChange = { updateValue(MathField.STEM, TextFieldValue(it, TextRange(it.length))) },
+                                    onFocus = { activeMathField = MathField.STEM },
+                                )
+                            } else {
+                                Field("题干", stemValue, { updateValue(MathField.STEM, it) }, "粘贴 LaTeX 源码，使用 $...$ 包裹公式…", lines = 3,
+                                    onFocus = { activeMathField = MathField.STEM })
+                            }
+                        }
                         Field("我的答案", myAnswerValue, { updateValue(MathField.MY_ANSWER, it) }, "当时写错的答案", onFocus = { activeMathField = MathField.MY_ANSWER })
                         Field("正确答案", correctAnswerValue, { updateValue(MathField.CORRECT_ANSWER, it) }, "标准答案", onFocus = { activeMathField = MathField.CORRECT_ANSWER })
                         Field("解析 / 反思", analysisValue, { updateValue(MathField.ANALYSIS, it) }, "错在哪一步？下次注意什么？", lines = 3, onFocus = { activeMathField = MathField.ANALYSIS })

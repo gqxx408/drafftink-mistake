@@ -19,10 +19,23 @@ impl FsAttachmentStore {
     }
 
     fn safe_path(&self, rel: &str) -> Result<PathBuf> {
-        if rel.starts_with('/') || rel.contains("..") || rel.contains('\\') {
+        // rel_path 是对外暴露的读/删接口参数（Tauri command / FFI），必须严格限定为
+        // 单个普通文件名：禁止路径分隔符、盘符冒号、NUL 与父目录段。
+        // 仅检查 starts_with('/')/contains("..") 会漏掉 Windows 盘符路径
+        // （如 C:/Windows/win.ini，join 后是绝对路径）。
+        if rel.is_empty()
+            || rel == "."
+            || rel == ".."
+            || rel.contains(['/', '\\', ':', '\0'])
+            || Path::new(rel).components().count() != 1
+        {
             return Err(AppError::Io("非法附件相对路径".into()));
         }
-        Ok(self.root.join(rel))
+        let path = self.root.join(rel);
+        if !path.starts_with(&self.root) {
+            return Err(AppError::Io("非法附件相对路径".into()));
+        }
+        Ok(path)
     }
 }
 

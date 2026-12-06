@@ -48,7 +48,7 @@ async function onSubmit(input: MistakeInput, images: PendingImage[]) {
           <div class="qcard-title" style="font-size: 16px; margin: 14px 0 9px">
             {{ draft.title || '题目名称会显示在这里' }}
           </div>
-          <div v-if="draft.stem" class="qstem" v-html="renderRichText(draft.stem)" />
+          <div v-if="draft.stem" class="qstem" v-html="renderRichText(draft.stem, true)" />
           <div v-else class="qstem preview-empty">题干预览…</div>
           <div class="divider" />
           <div style="font-size: 11.5px; color: var(--text-3); line-height: 1.9">
