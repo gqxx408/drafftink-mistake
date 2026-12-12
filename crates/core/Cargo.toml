@@ -12,5 +12,7 @@ uuid.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 serde_json = "1"
+# 跨产品契约：FileRef / EventEnvelope / 稳定错误码（零 I/O、零 FFI）。
+drafftink-contracts = { workspace = true }
 
 [dev-dependencies]

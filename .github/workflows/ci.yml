@@ -81,6 +81,9 @@ jobs:
       - name: Tests
         run: cargo test --release --workspace
 
+      - name: Build
+        run: cargo build --release --workspace
+
       - name: CLI smoke test
         run: |
           mkdir -p /tmp/mistaka-ci-data

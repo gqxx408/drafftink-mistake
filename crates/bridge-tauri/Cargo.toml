@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+drafftink-contracts.workspace = true
 mistaka-core.workspace = true
 mistaka-infra-sqlite.workspace = true
 tauri = { version = "2.12.7", features = [] }

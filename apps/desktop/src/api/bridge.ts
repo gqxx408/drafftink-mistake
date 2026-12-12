@@ -53,6 +53,9 @@ export const api = {
   addImages: (id: string, images: PendingImage[]) =>
     call<Mistake>('add_images', { id, images }),
   backup: (target: string) => call<void>('backup_db', { target }),
+
+  /** PP-FormulaNet-S 配套 LaTeX 归一化（与 Python v3 版逐条对齐）。 */
+  normalizeLatex: (latex: string) => call<string>('normalize_latex', { latex }),
 }
 
 /** OCR 增量：识别引擎在宿主，core 只解析与记录。 */

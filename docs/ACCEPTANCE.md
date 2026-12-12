@@ -82,6 +82,13 @@
 - 预览时把公式里的录入占位符 `□` 转换为 `\square`，避免 KaTeX 对 Unicode 字符的警告；复习卡、错题详情和草稿预览均启用该转换。
 - 验证：`npm run build`、`cargo fmt --all -- --check`、`cargo test --release --workspace`（27 passed）通过。
 
+## LaTeX 归一化契约
+
+- `latex_norm::norm_latex` 的唯一 Rust 实现位于工作目录上层的统一 `drafftink-contracts` crate，逐条对齐 WSL `mistaka_dataset/tools/latex_norm.py` v3 稳定版；正则用 `once_cell` 预编译，纯函数无 IO。本仓库通过 `drafftink-contracts = { path = "../drafftink-contracts" }` 引用，不再保留本地副本。
+- `FormulaSlot` 契约已存在于 `mistaka-core::ocr`，按方案说明跳过 `formula_slot.rs`。
+- `bridge-tauri` 暴露 `normalize_latex` 命令，前端 `api.normalizeLatex(latex)` 可调用；无需 AppState。
+- 验证：统一 `drafftink-contracts` crate `cargo test --release` 27 passed；`scripts/check-latex-norm-parity.py` 19 条样例输出逐行对比 0 失败；`cargo fmt --check`、`cargo clippy --all-targets --release -- -D warnings`（统一 crate）、`cargo clippy --workspace --all-targets --release -- -D warnings`（本仓库）、`cargo test --release --workspace`（30 passed）、`npm run build` 通过。
+
 ## GitCode 镜像发布
 
 - Release job 在 GitHub Release 完成后，把同一 commit/tag 推送到 GitCode 镜像，并在 GitCode 创建 Release、上传全部安装包/APK 资产。

@@ -44,6 +44,7 @@ fn main() {
             mistaka_bridge_tauri::read_attachment,
             mistaka_bridge_tauri::add_images,
             mistaka_bridge_tauri::backup_db,
+            mistaka_bridge_tauri::normalize_latex,
         ])
         .run(tauri::generate_context!())
         .expect("Mistaka 启动失败");

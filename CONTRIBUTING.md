@@ -116,3 +116,18 @@ cargo run --release -p mistaka-cli -- --data-dir /tmp/mistaka-smoke due
 ## 7. 问题反馈
 
 提 issue 时请附上：平台与版本、复现步骤、期望与实际行为、相关日志（注意自行脱敏，勿贴密钥或 OCR 原文）。涉及数学口径（SRS 间隔、统计百分比）的问题，请给出具体输入与期望输出，便于写单测复现。
+
+---
+
+## 8. CI 门禁
+
+CI 入口是 `.github/workflows/ci.yml`，与第 4 节的本地验收口径一致，全部编译均为 release。PR 必须通过这些 job；configure 好的签名 / 镜像 Secrets 只影响发布 job，不影响门禁结果。
+
+| Job | CI 实际执行的命令 |
+| --- | --- |
+| `rust` | `cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --release -- -D warnings`；`cargo test --release --workspace`；`cargo build --release --workspace`；CLI 冒烟：`cargo run --release -p mistaka-cli` 依次执行 `init`、`create`、`due` |
+| `desktop-linux` / `desktop-macos` / `desktop-windows` | `npm ci --no-audit --no-fund`、`npm run build`（均在 `apps/desktop`）；随后 `npm run tauri:build`（默认 release；`ENABLE_OCR=true` 时追加 `--features ocr-ocrs`） |
+| `android` | `bash scripts/build-android.sh`（脚本内部为三 ABI `cargo ndk ... build --release -p mistaka-bridge-ffi`、宿主 `cargo build --release -p mistaka-bridge-ffi`、UniFFI Kotlin 绑定生成与 Gradle `assembleRelease`）；配置签名 Secrets 后另跑 `apksigner verify --verbose` |
+| `release` | 依赖上述全部 job，汇总产物并打 tag / 发布；它不是代码门禁 |
+
+因此提交前至少复现第 4 节的 release 命令；改动任一桥接层时还要跑 `bridge-ffi/tests/contract.rs`，改动移动端 UI 或双端用例时按第 3 节同步桌面端。CI 失败时以对应 job 的实际命令为复现入口，不要用 debug 结果代替 release 结论。

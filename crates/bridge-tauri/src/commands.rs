@@ -386,3 +386,9 @@ pub async fn backup_db(state: State<'_, AppState>, target: String) -> Result<()>
     })
     .await
 }
+
+/// LaTeX 归一化：纯函数契约，无需 AppState，也不访问 IO。
+#[tauri::command]
+pub fn normalize_latex(latex: String) -> String {
+    drafftink_contracts::latex_norm::norm_latex(&latex)
+}
