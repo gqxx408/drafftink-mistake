@@ -73,6 +73,27 @@ export interface PendingImage {
   bytes: number[]
 }
 
+export interface DraftFieldDto {
+  value: string
+  source: 'ocr' | 'user' | 'empty'
+  confidence: number
+  needs_review: boolean
+}
+
+export interface OcrDraftDto {
+  attachment_id: string
+  title: DraftFieldDto
+  stem: DraftFieldDto
+  my_answer: DraftFieldDto
+  correct_answer: DraftFieldDto
+  analysis: DraftFieldDto
+  subject_hint: string | null
+  tag_hints: string[]
+  formula_slots: { block_index: number; snippet: string; placeholder: string }[]
+  overall_confidence: number
+  warnings: string[]
+}
+
 export interface MistakeFilter {
   subject: Subject | null
   tag: string | null

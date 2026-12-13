@@ -179,7 +179,7 @@ pub struct MistakeDraft {
 pub struct FormulaSlot {
     pub block_index: u32,
     pub snippet: String,           // 识别得很糟的原文，仅用于提示
-    pub placeholder: String,       // 例如 "$$?$$"，写入 stem 供用户替换
+    pub placeholder: String,       // 例如 "$□$"，写入 stem 供二维公式编辑器替换
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

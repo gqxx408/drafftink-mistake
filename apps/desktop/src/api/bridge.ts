@@ -64,6 +64,8 @@ export const ocrApi = {
   appendRun: (runJson: string) => call<void>('append_ocr_run', { runJson }),
   recognize: (attachmentId: string, lang?: string) =>
     call<string>('ocr_image', { attachmentId, lang: lang ?? 'chi_sim+eng' }),
+  recognizePending: (image: PendingImage, lang?: string) =>
+    call<string>('ocr_pending_image', { image, lang: lang ?? 'chi_sim+eng' }),
   rerun: (attachmentId: string, lang?: string) =>
     call<string>('rerun_ocr', { attachmentId, lang: lang ?? 'chi_sim+eng' }),
 }

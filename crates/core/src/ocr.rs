@@ -371,11 +371,11 @@ pub fn parse_to_draft(p: OcrPayload) -> Result<MistakeDraft> {
     for (idx, line) in stem_lines.iter_mut().enumerate() {
         if looks_like_formula(line) {
             let snippet = line.clone();
-            line.push_str(" $$?$$");
+            line.push_str(" $□$");
             formula_slots.push(FormulaSlot {
                 block_index: idx as u32,
                 snippet,
-                placeholder: "$$?$$".into(),
+                placeholder: "$□$".into(),
             });
         }
     }
@@ -512,7 +512,7 @@ mod tests {
         p.attachment_id = Uuid::new_v4();
         let d = parse_to_draft(p).unwrap();
         assert_eq!(d.formula_slots.len(), 1);
-        assert!(d.stem.value.contains("$$?$$"));
+        assert!(d.stem.value.contains("$□$"));
         assert!(d.warnings.contains(&OcrWarning::FormulaDetected));
     }
 

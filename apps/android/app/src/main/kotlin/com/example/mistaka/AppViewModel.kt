@@ -42,6 +42,15 @@ data class DueItem(val record: MistakeRecord, val state: ReviewStateJson)
 
 data class PendingImage(val name: String, val mime: String, val bytes: ByteArray)
 
+data class OcrUiState(
+    val phase: String = "idle",
+    val rawText: String = "",
+    val confidence: Float = 0f,
+    val warnings: List<String> = emptyList(),
+    val needsReview: Boolean = false,
+    val error: String = "",
+)
+
 /** UniFFI 的 ReviewStateRecord 与 serde JSON DTO 字段语义一致，这里只做形态转换。 */
 private fun toJsonState(r: ReviewStateRecord): ReviewStateJson = ReviewStateJson(
     mistakeId = r.mistakeId,
@@ -62,6 +71,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val core = CoreProvider.get(app)
     private val prefs = app.getSharedPreferences("mistaka-settings", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val ocrEngine by lazy { MlKitOcrEngine(app) }
+    private val _ocrState = MutableStateFlow(OcrUiState())
+    val ocrState: StateFlow<OcrUiState> = _ocrState.asStateFlow()
 
     private val _due = MutableStateFlow<List<DueItem>>(emptyList())
     val due: StateFlow<List<DueItem>> = _due.asStateFlow()
@@ -314,6 +326,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removePendingImage(name: String) {
         _pendingImages.value = _pendingImages.value.filterNot { it.name == name }
+    }
+
+    fun clearOcr() {
+        _ocrState.value = OcrUiState()
+    }
+
+    fun recognizePendingImage() = viewModelScope.launch(Dispatchers.IO) {
+        val image = _pendingImages.value.firstOrNull()
+        if (image == null) {
+            _ocrState.value = OcrUiState(phase = "failed", error = "请先选择一张题目图片。")
+            return@launch
+        }
+        _ocrState.value = OcrUiState(phase = "recognizing")
+        try {
+            val payload = ocrEngine.recognize(image.bytes)
+            val draft = json.decodeFromString<MistakeDraftJson>(core.parseOcrDraft(json.encodeToString(payload)))
+            if (draft.title.value.isNotBlank()) updateForm { it.copy(title = draft.title.value) }
+            if (draft.stem.value.isNotBlank()) updateForm { it.copy(stem = draft.stem.value) }
+            if (draft.analysis.value.isNotBlank()) updateForm { it.copy(analysis = draft.analysis.value) }
+            val low = draft.overallConfidence < 0.6f || draft.warnings.any { it == "low_confidence" || it == "empty_result" }
+            _ocrState.value = OcrUiState(
+                phase = if (low) "failed" else "review",
+                rawText = payload.rawText,
+                confidence = draft.overallConfidence,
+                warnings = draft.warnings,
+                needsReview = draft.stem.needsReview || draft.title.needsReview || draft.analysis.needsReview,
+                error = if (low) "识别置信度较低，已保留原文供对照。请核对原图后手动填写，或重拍一张。" else "",
+            )
+        } catch (e: Exception) {
+            _ocrState.value = OcrUiState(phase = "failed", error = "识别未完成，原图仍可用。请手动录入或稍后重试。")
+        }
     }
 
     fun startEdit(id: String) = viewModelScope.launch(Dispatchers.IO) {

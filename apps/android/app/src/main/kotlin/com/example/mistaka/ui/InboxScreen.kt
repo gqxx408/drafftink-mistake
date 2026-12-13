@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import android.Manifest
 import androidx.core.content.FileProvider
 import com.example.mistaka.AppViewModel
 import com.example.mistaka.DomainDict
@@ -70,6 +72,7 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
     val editing by vm.editingId.collectAsState()
     val images by vm.pendingImages.collectAsState()
     val busy by vm.busy.collectAsState()
+    val ocr by vm.ocrState.collectAsState()
     var step by remember { mutableStateOf(1) }
     var tagDraft by remember { mutableStateOf("") }
     var showPreview by remember { mutableStateOf(true) }
@@ -115,9 +118,20 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
     }
 
     var cameraFile by remember { mutableStateOf<File?>(null) }
+    var cameraDenied by remember { mutableStateOf(false) }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) cameraFile?.let { file ->
             vm.addPendingImage(file.name, "image/jpeg", file.readBytes())
+        }
+    }
+    val requestCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val file = File.createTempFile("mistaka-", ".jpg", context.cacheDir)
+            cameraFile = file
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            takePicture.launch(uri)
+        } else {
+            cameraDenied = true
         }
     }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -154,17 +168,68 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
                     Column(modifier = Modifier.padding(15.dp)) {
                         BlockTitle("▣", "先拍下题目")
                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            PhotoButton("拍照录入", "CameraX · 原图", modifier = Modifier.weight(1f)) {
-                                val file = File.createTempFile("mistaka-", ".jpg", context.cacheDir)
-                                cameraFile = file
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                takePicture.launch(uri)
+                            PhotoButton("拍照录入", "系统相机 · 原图", modifier = Modifier.weight(1f)) {
+                                requestCamera.launch(Manifest.permission.CAMERA)
                             }
-                            PhotoButton("从相册选", "写入 blobs/ 相对路径", modifier = Modifier.weight(1f)) { pickImage.launch("image/*") }
+                            PhotoButton("从相册选", "Photo Picker · 原图", modifier = Modifier.weight(1f)) { pickImage.launch("image/*") }
+                        }
+                        if (cameraDenied) {
+                            Text("相机权限被拒绝：仍可从相册选择图片，或到系统设置开启相机权限。",
+                                color = c.warn, fontSize = 10.5.sp, modifier = Modifier.padding(top = 6.dp))
                         }
                         if (images.isNotEmpty()) {
                             Text("已选 ${images.size} 张：${images.joinToString("、") { it.name }}",
                                 color = c.text3, fontSize = 10.5.sp, modifier = Modifier.padding(top = 9.dp))
+                        }
+                        OutlinedButton(
+                            onClick = { vm.recognizePendingImage() },
+                            enabled = images.isNotEmpty() && ocr.phase != "recognizing",
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            Text(if (ocr.phase == "recognizing") "识别中…" else "识别第一张并预填", fontSize = 11.sp)
+                        }
+                        Text("只预填题干与解析；我的答案 / 正确答案永远留空",
+                            color = c.text3, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                        if (ocr.phase != "idle") {
+                            Column(
+                                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(if (ocr.phase == "failed") c.warnSoft else c.surface3)
+                                    .border(1.dp, if (ocr.phase == "review") c.primary else c.line2, RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                            ) {
+                                when (ocr.phase) {
+                                    "recognizing" -> {
+                                        Text("正在本机识别…可取消，结果不会直接写库。", color = c.text2, fontSize = 11.sp)
+                                        TextButton(onClick = { vm.clearOcr() }) { Text("取消识别", fontSize = 10.5.sp) }
+                                    }
+                                    "review" -> {
+                                        Text("校对态 · 整体置信度 ${(ocr.confidence * 100).toInt()}%",
+                                            color = c.primary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                        if (ocr.warnings.any { it == "formula_detected" }) {
+                                            Text("检测到公式 · 用下方二维编辑器补全 $□$", color = c.warn, fontSize = 10.5.sp)
+                                        }
+                                        if (ocr.warnings.any { it == "multi_question_suspected" }) {
+                                            Text("疑似整页多题 · 一次只录一道", color = c.warn, fontSize = 10.5.sp)
+                                        }
+                                        if (ocr.needsReview) {
+                                            Text("黄色字段请重点核对", color = c.warn, fontSize = 10.5.sp)
+                                        }
+                                        if (ocr.rawText.isNotBlank()) {
+                                            Text("OCR 原文：${ocr.rawText.take(180)}", color = c.text3, fontSize = 10.sp,
+                                                modifier = Modifier.padding(top = 5.dp))
+                                        }
+                                        TextButton(onClick = { vm.clearOcr() }) { Text("清除预填结果", fontSize = 10.5.sp) }
+                                    }
+                                    "failed" -> {
+                                        Text(ocr.error.ifBlank { "识别未完成，请手动录入。" }, color = c.warn, fontSize = 11.sp)
+                                        if (ocr.rawText.isNotBlank()) {
+                                            Text("OCR 原文：${ocr.rawText.take(180)}", color = c.text3, fontSize = 10.sp,
+                                                modifier = Modifier.padding(top = 5.dp))
+                                        }
+                                        TextButton(onClick = { vm.clearOcr() }) { Text("改用手动录入", fontSize = 10.5.sp) }
+                                    }
+                                }
+                            }
                         }
                         Field("学科 *", form.subject, { v -> vm.updateForm { it.copy(subject = v) } }, placeholder = "") {
                             Segmented(DomainDict.subjects.map { it.first.first to it.first.second }, form.subject) {

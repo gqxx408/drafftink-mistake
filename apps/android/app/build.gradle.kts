@@ -76,4 +76,9 @@ dependencies {
     // UniFFI Kotlin 绑定底层用 JNA；Android 必须用 @aar 变体。
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     implementation("androidx.annotation:annotation:1.8.2")
+    // OCR：bundled 中文模型随 APK 打包，不声明 INTERNET、不依赖 Play 服务下载。
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
 }

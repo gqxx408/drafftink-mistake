@@ -38,6 +38,7 @@ fn main() {
             mistaka_bridge_tauri::parse_ocr_draft,
             mistaka_bridge_tauri::append_ocr_run,
             mistaka_bridge_tauri::ocr_image,
+            mistaka_bridge_tauri::ocr_pending_image,
             mistaka_bridge_tauri::rerun_ocr,
             mistaka_bridge_tauri::export_data,
             mistaka_bridge_tauri::export_to,

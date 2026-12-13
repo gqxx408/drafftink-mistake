@@ -3,8 +3,9 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import FormulaEditor from './FormulaEditor.vue'
 import FormulaKeyboard from './FormulaKeyboard.vue'
-import type { Mistake, MistakeInput, PendingImage } from '../types'
+import type { Mistake, MistakeInput, OcrDraftDto, PendingImage } from '../types'
 import { KINDS, SUBJECTS } from '../types'
+import { ocrApi } from '../api/bridge'
 import { insertMathSnippet, nextPlaceholder } from '../utils/mathKeyboard'
 import { renderRichText } from '../utils/markdown'
 
@@ -25,6 +26,12 @@ const form = reactive<MistakeInput>(blank())
 const tagDraft = ref('')
 const images = ref<PendingImage[]>([])
 const previews = ref<string[]>([])
+type OcrPhase = 'idle' | 'recognizing' | 'review' | 'failed'
+const ocrPhase = ref<OcrPhase>('idle')
+const ocrDraft = ref<OcrDraftDto | null>(null)
+const ocrRawText = ref('')
+const ocrError = ref('')
+const OCR_TIMEOUT_MS = 8000
 
 type MathField = 'title' | 'stem' | 'my_answer' | 'correct_answer' | 'analysis'
 const mathFields: { key: MathField; label: string }[] = [
@@ -52,6 +59,7 @@ watch(() => props.initial, (m) => {
   tagDraft.value = ''
   images.value = []
   previews.value = []
+  clearOcr()
 }, { immediate: true })
 
 watch(form, () => emit('inputChange', { ...form }), { deep: true })
@@ -99,11 +107,67 @@ function onNextPlaceholder() {
   const result = nextPlaceholder(text, caret)
   if (result) applyInsertion(key, result)
 }
+function clearOcr() {
+  ocrPhase.value = 'idle'
+  ocrDraft.value = null
+  ocrRawText.value = ''
+  ocrError.value = ''
+}
+
+function ocrNeedsReview(key: 'title' | 'stem' | 'analysis'): boolean {
+  return ocrDraft.value?.[key]?.needs_review ?? false
+}
+
+function ocrConfidence(key: 'title' | 'stem' | 'analysis'): number | null {
+  const field = ocrDraft.value?.[key]
+  if (!field || field.source !== 'ocr') return null
+  return field.confidence
+}
+
+function applyOcrDraft(draft: OcrDraftDto, rawText: string) {
+  ocrDraft.value = draft
+  ocrRawText.value = rawText
+  ocrError.value = ''
+  if (draft.title.value) form.title = draft.title.value
+  if (draft.stem.value) form.stem = draft.stem.value
+  if (draft.analysis.value) form.analysis = draft.analysis.value
+  const low = draft.overall_confidence < 0.6 || draft.warnings.includes('low_confidence')
+  ocrPhase.value = low ? 'failed' : 'review'
+  if (low) ocrError.value = '识别置信度较低，已保留原文供对照。请核对原图后手动填写，或重拍一张。'
+}
+
+async function runOcr() {
+  const image = images.value[0]
+  if (!image) {
+    ocrPhase.value = 'failed'
+    ocrError.value = '请先选择一张题目图片。'
+    return
+  }
+  ocrPhase.value = 'recognizing'
+  ocrError.value = ''
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      window.setTimeout(() => reject(new Error('OCR_TIMEOUT')), OCR_TIMEOUT_MS)
+    })
+    const payloadJson = await Promise.race([ocrApi.recognizePending(image), timeout])
+    const draftJson = await ocrApi.parse(payloadJson)
+    const payload = JSON.parse(payloadJson) as { raw_text?: string }
+    applyOcrDraft(JSON.parse(draftJson) as OcrDraftDto, payload.raw_text ?? '')
+  } catch (e) {
+    ocrPhase.value = 'failed'
+    ocrDraft.value = null
+    ocrError.value = e instanceof Error && e.message === 'OCR_TIMEOUT'
+      ? '识别超时（8 秒）。请重拍更清晰的图片，或改为手动录入。'
+      : '识别未完成。原图仍然可用，请手动录入或稍后重试。'
+  }
+}
+
 function reset() {
   Object.assign(form, blank())
   images.value = []
   previews.value = []
   tagDraft.value = ''
+  clearOcr()
 }
 
 async function onFiles(event: Event) {
@@ -137,7 +201,7 @@ function submit() { emit('submit', { ...form }, images.value) }
       </div>
       <div class="fitem full">
         <label>题目名称<span class="req">*</span></label>
-        <input :ref="setFieldRef('title')" v-model="form.title" class="inp" placeholder="例：一元一次方程去分母" maxlength="80" @focus="focusField('title')">
+        <input :ref="setFieldRef('title')" v-model="form.title" class="inp" :class="{ 'ocr-review-field': ocrNeedsReview('title') }" placeholder="例：一元一次方程去分母" maxlength="80" @focus="focusField('title')">
       </div>
       <div class="fitem full">
         <label>
@@ -151,6 +215,7 @@ function submit() { emit('submit', { ...form }, images.value) }
           v-if="formulaMode === 'visual'"
           ref="structuredEditor"
           :model-value="form.stem"
+          :class="{ 'ocr-review-field': ocrNeedsReview('stem') }"
           placeholder="输入题干，点击“分式/根式”插入二维公式…"
           @update:model-value="form.stem = $event"
           @focus="focusField('stem')"
@@ -177,7 +242,7 @@ function submit() { emit('submit', { ...form }, images.value) }
       <div class="fitem"><label>正确答案</label><input :ref="setFieldRef('correct_answer')" v-model="form.correct_answer" class="inp" placeholder="标准答案" @focus="focusField('correct_answer')"></div>
       <div class="fitem full">
         <label>解析 / 反思</label>
-        <textarea :ref="setFieldRef('analysis')" v-model="form.analysis" class="inp" style="min-height: 70px" placeholder="错在哪一步？下次注意什么？" @focus="focusField('analysis')" />
+        <textarea :ref="setFieldRef('analysis')" v-model="form.analysis" class="inp" :class="{ 'ocr-review-field': ocrNeedsReview('analysis') }" style="min-height: 70px" placeholder="错在哪一步？下次注意什么？" @focus="focusField('analysis')" />
       </div>
       <div class="fitem full">
         <label>公式输入</label>
@@ -215,7 +280,7 @@ function submit() { emit('submit', { ...form }, images.value) }
         <span class="hintline">回车添加多个标签，用于薄弱知识点统计</span>
       </div>
       <div class="fitem full">
-        <label>图片附件</label>
+        <label>图片附件 · OCR 预填</label>
         <label class="dropzone">
           <input type="file" accept="image/*" multiple hidden @change="onFiles">
           <AppIcon name="i-image" />
@@ -225,6 +290,41 @@ function submit() { emit('submit', { ...form }, images.value) }
         <div v-if="previews.length" style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap">
           <img v-for="(src, i) in previews" :key="i" :src="src" alt="附件预览"
             style="width: 64px; height: 64px; object-fit: cover; border-radius: 8px">
+        </div>
+        <div class="ocr-bar">
+          <button class="btn btn-outline sm" :disabled="ocrPhase === 'recognizing' || images.length === 0" @click="runOcr">
+            {{ ocrPhase === 'recognizing' ? '识别中…（8 秒超时）' : '识别第一张并预填' }}
+          </button>
+          <span class="hintline">只预填题干与解析；我的答案 / 正确答案永远留空</span>
+        </div>
+
+        <div v-if="ocrPhase === 'recognizing'" class="ocr-card">
+          <span class="ocr-dot" /> 正在本机识别…可取消，结果不会直接写库。
+          <button class="btn btn-ghost sm" style="margin-left: 8px" @click="clearOcr">取消识别</button>
+        </div>
+
+        <div v-else-if="ocrPhase === 'review' && ocrDraft" class="ocr-card review">
+          <div class="ocr-head">
+            <span class="ocr-tag">校对态</span>
+            <span>整体置信度 {{ Math.round(ocrDraft.overall_confidence * 100) }}%</span>
+            <span v-if="ocrDraft.warnings.includes('formula_detected')" class="ocr-warn">检测到公式 · 用下方二维编辑器补全 $□$</span>
+            <span v-if="ocrDraft.warnings.includes('multi_question_suspected')" class="ocr-warn">疑似整页多题 · 一次只录一道</span>
+          </div>
+          <div class="ocr-fields">
+            <span v-for="key in ['title', 'stem', 'analysis'] as const" :key="key">
+              {{ { title: '题目名称', stem: '题干', analysis: '解析' }[key] }}
+              <b v-if="ocrConfidence(key) !== null">{{ Math.round((ocrConfidence(key) ?? 0) * 100) }}%</b>
+              <em v-if="ocrNeedsReview(key)">请重点核对</em>
+            </span>
+          </div>
+          <div v-if="ocrRawText" class="ocr-raw"><b>OCR 原文</b><pre>{{ ocrRawText }}</pre></div>
+          <button class="btn btn-ghost sm" @click="clearOcr">清除预填结果</button>
+        </div>
+
+        <div v-else-if="ocrPhase === 'failed'" class="ocr-card failed">
+          <div>{{ ocrError }}</div>
+          <pre v-if="ocrRawText">{{ ocrRawText }}</pre>
+          <button class="btn btn-ghost sm" @click="clearOcr">改用手动录入</button>
         </div>
       </div>
     </div>

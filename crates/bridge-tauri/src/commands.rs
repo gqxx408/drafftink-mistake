@@ -296,6 +296,37 @@ pub async fn ocr_image(
 }
 
 /// 重跑识别：生成新的 ocr_runs 记录，不覆盖旧记录。
+/// 识别尚未保存的图片：只在宿主解码与识别，生成一个临时 attachment_id 组装 payload，
+/// 不写任何库表；保存错题时仍走 create 的附件落盘流程。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn ocr_pending_image(
+    app: AppHandle,
+    image: PendingImage,
+    lang: Option<String>,
+) -> Result<String> {
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|e| AppError::Io(format!("资源目录不可用: {e}")))?;
+    run(move || {
+        let prepared = crate::ocr_engine_pc::decode_and_downscale(&image.bytes)?;
+        let lang = lang.unwrap_or_else(|| "chi_sim+eng".into());
+        let recognized = crate::ocr_engine_pc::recognize(&prepared, &lang, &resource_dir)?;
+        let payload = mistaka_core::ocr::OcrPayload {
+            attachment_id: Uuid::new_v4(),
+            engine: mistaka_core::ocr::OcrEngineKind::Ocrs,
+            lang,
+            raw_text: recognized.raw_text,
+            blocks: vec![],
+            confidence: recognized.confidence,
+            captured_at: chrono::Utc::now(),
+        };
+        serde_json::to_string(&payload)
+            .map_err(|e| AppError::Io(format!("OCR payload 序列化失败: {e}")))
+    })
+    .await
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn rerun_ocr(
     app: AppHandle,
