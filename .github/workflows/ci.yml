@@ -635,4 +635,9 @@ jobs:
             OCR build: ${{ env.ENABLE_OCR }}
           ASSETS_DIR: release-assets
         shell: bash
-        run: python3 scripts/publish-gitcode-release.py
+        # GitCode 是镜像发布（GitHub Release 已在上一步完成）。外部服务偶发超时
+        # 不应让整个 CI 失败——失败时告警但继续，镜像可后续手动补发。
+        run: |
+          if ! python3 scripts/publish-gitcode-release.py; then
+            echo "::warning::GitCode 镜像发布失败（GitHub Release 已成功）；可稍后手动补发"
+          fi
