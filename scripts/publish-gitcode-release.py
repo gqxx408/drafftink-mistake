@@ -198,13 +198,29 @@ def main() -> int:
         headers = {str(k): str(v) for k, v in headers.items()}
         headers.setdefault("Content-Type", mimetypes.guess_type(filename)[0] or "application/octet-stream")
         # upload_url 是服务端返回的预签名地址，不再追加 access_token。
-        req = urllib.request.Request(upload_url, data=path.read_bytes(), headers=headers, method="PUT")
-        try:
-            with urllib.request.urlopen(req, timeout=180) as response:
-                response.read()
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
-            raise GitCodeError(f"upload {filename} failed: HTTP {exc.code} {detail}") from None
+        # 大文件上传在 CI 网络上偶发 write timeout / 5xx，重试 3 次（每次重建 Request，
+        # urllib 的 Request 对象在一次失败后不能复用），超时递增 180/240/300s。
+        last_error: Exception | None = None
+        for attempt in range(3):
+            upload_req = urllib.request.Request(
+                upload_url, data=path.read_bytes(), headers=headers, method="PUT"
+            )
+            try:
+                with urllib.request.urlopen(upload_req, timeout=180 + 60 * attempt) as response:
+                    response.read()
+                break
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:500]
+                last_error = GitCodeError(
+                    f"upload {filename} failed: HTTP {exc.code} {detail}"
+                )
+                if exc.code not in RETRYABLE or attempt == 2:
+                    raise last_error from None
+            except urllib.error.URLError as exc:
+                last_error = GitCodeError(f"upload {filename} failed: {exc.reason}")
+                if attempt == 2:
+                    raise last_error from None
+            time.sleep(2 ** attempt)
         print(f"uploaded {filename} ({path.stat().st_size} bytes)")
 
     print(f"GitCode release ready: https://gitcode.com/{owner}/{repo}/releases/tag/{q(tag)}")
