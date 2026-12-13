@@ -95,6 +95,7 @@
 - `FormulaSlot` 契约已存在于 `mistaka-core::ocr`，按方案说明跳过 `formula_slot.rs`。
 - `bridge-tauri` 暴露 `normalize_latex` 命令，前端 `api.normalizeLatex(latex)` 可调用；无需 AppState。
 - 验证：统一 `drafftink-contracts` crate `cargo test --release` 27 passed；`scripts/check-latex-norm-parity.py` 19 条样例输出逐行对比 0 失败；`cargo fmt --check`、`cargo clippy --all-targets --release -- -D warnings`（统一 crate）、`cargo clippy --workspace --all-targets --release -- -D warnings`（本仓库）、`cargo test --release --workspace`（30 passed）、`npm run build` 通过。
+- 3075 条评测回归：统一 `latex_norm.py` 后 EM=46.24%、ED=0.0713、ED<0.1=75.7%、err=0；`pred_raw` 与历史缓存逐字节一致，说明旧基线 47.25% 来自已删除的 eval 内置 norm，不是模型或环境漂移。WSL `BASELINE.md` 已将 46.24% 记为当前基线并保留历史记录。
 
 ## GitCode 镜像发布
 
