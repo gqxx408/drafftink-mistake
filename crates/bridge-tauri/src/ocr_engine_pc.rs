@@ -90,7 +90,12 @@ fn engine(resource_dir: &Path) -> Result<&'static ocrs_cjk::OcrEngine> {
         alphabet: Some(alphabet),
         ..Default::default()
     })
-    .map_err(|_| AppError::OcrEngineUnavailable)?;
+    .map_err(|e| {
+        AppError::OcrModelNotPacked(format!(
+            "OCR 引擎初始化失败: {e}; 模型目录: {}",
+            resource_dir.display()
+        ))
+    })?;
     let _ = ENGINE.set(built);
     Ok(ENGINE.get().expect("engine just set"))
 }
@@ -119,14 +124,14 @@ pub fn recognize(image: &PreparedImage, lang: &str, resource_dir: &Path) -> Resu
             .map_err(|e| AppError::ImageDecodeFailed(e.to_string()))?;
         let input = engine
             .prepare_input(source)
-            .map_err(|_| AppError::OcrEngineUnavailable)?;
+            .map_err(|e| AppError::ImageDecodeFailed(format!("OCR 输入准备失败: {e}")))?;
         let words = engine
             .detect_words(&input)
-            .map_err(|_| AppError::OcrEngineUnavailable)?;
+            .map_err(|e| AppError::Io(format!("OCR 文本检测失败: {e}")))?;
         let lines = engine.find_text_lines(&input, &words);
         let recognized = engine
             .recognize_text(&input, &lines)
-            .map_err(|_| AppError::OcrEngineUnavailable)?;
+            .map_err(|e| AppError::Io(format!("OCR 文本识别失败: {e}")))?;
         let mut text = String::new();
         let mut conf_sum = 0.0f32;
         let mut count = 0usize;
@@ -186,6 +191,37 @@ mod tests {
             let resource_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../apps/desktop/src-tauri/resources");
             self_check(&resource_dir, "chi_sim+eng").expect("随包模型应能初始化");
+            let alphabet =
+                std::fs::read_to_string(resource_dir.join(ALPHABET_FILE)).expect("字符集应可读");
+            assert_eq!(
+                alphabet.chars().count(),
+                18384,
+                "PP-OCRv5 的 ocrs-cjk alphabet 必须是 18384 字符（含末尾空格）"
+            );
+        }
+    }
+
+    /// 设置 MISTAKA_OCR_TEST_IMAGE 后用真实图片跑一次完整识别，便于定位推理阶段错误。
+    #[test]
+    fn recognize_sample_image_when_env_set() {
+        #[cfg(feature = "ocr-ocrs")]
+        {
+            use super::*;
+            let Ok(image_path) = std::env::var("MISTAKA_OCR_TEST_IMAGE") else {
+                return;
+            };
+            let bytes = std::fs::read(&image_path).expect("读取测试图片失败");
+            let prepared = decode_and_downscale(&bytes).expect("图片解码失败");
+            let resource_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../apps/desktop/src-tauri/resources");
+            let result = recognize(&prepared, "chi_sim+eng", &resource_dir);
+            match result {
+                Ok(recognized) => println!(
+                    "OCR OK: confidence={}, text={}",
+                    recognized.confidence, recognized.raw_text
+                ),
+                Err(error) => panic!("OCR 识别失败: {error:?}"),
+            }
         }
     }
 }

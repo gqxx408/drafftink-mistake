@@ -62,7 +62,9 @@ if not isinstance(chars, list) or not chars:
 
 # ocrs 把一个 label 映射为一个 Unicode 字符；多码点条目取首字符。
 fixed = [c[0] if len(c) > 1 else c for c in chars]
-if post.get("use_space_char", False) and " " not in fixed:
+# PP-OCRv5 模型输出 18385 类 = CTC blank(1) + 字典(18383) + 空格(1)。
+# ocrs-cjk 的 alphabet 不含 blank，因此必须补末尾 ASCII 空格，得到 18384 字符。
+if " " not in fixed:
     fixed.append(" ")
 
 with open(out_path, "w", encoding="utf-8") as f:
