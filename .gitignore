@@ -30,3 +30,7 @@ mistaka-data/
 
 # CI 拉取的 path 依赖
 /.deps/
+
+# Python
+__pycache__/
+*.pyc
