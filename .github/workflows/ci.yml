@@ -20,7 +20,7 @@ on:
       enable_ocr:
         description: 'Build desktop bundles with offline CJK OCR models'
         required: false
-        default: false
+        default: true
         type: boolean
 
 concurrency:
@@ -35,8 +35,8 @@ env:
   RUST_BACKTRACE: 1
   # 所有平台统一把 Cargo 产物放到仓库根 target/，便于打包与上传。
   CARGO_TARGET_DIR: ${{ github.workspace }}/target
-  # 默认关闭；可用 workflow_dispatch 输入或仓库变量 ENABLE_OCR=true 打开。
-  ENABLE_OCR: ${{ inputs.enable_ocr == true || vars.ENABLE_OCR == 'true' }}
+  # 默认开启：发布包必须包含离线中文 OCR；仅 workflow_dispatch 显式关闭或仓库变量 ENABLE_OCR=false 时跳过。
+  ENABLE_OCR: ${{ !(github.event_name == 'workflow_dispatch' && inputs.enable_ocr == false) && vars.ENABLE_OCR != 'false' }}
 
 jobs:
   rust:

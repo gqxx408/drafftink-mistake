@@ -58,7 +58,7 @@
 - 模型由 `scripts/download-ocr-models.sh` 本地预置到 `apps/desktop/src-tauri/resources/models/`（detection + recognition + alphabet），`tauri.conf.json` 映射到运行时 `models/`；文件不提交，构建期零下载，缺失时返回 `OCR_MODEL_NOT_PACKED`。字典从官方 `PaddlePaddle/PP-OCRv5_server_rec/config.json` 用 Python 标准库 `json` 提取，不依赖 pyyaml。
 - 预处理参数按 §10.1 写入 spike：`decode_and_downscale` 解码为 RGB，长边 > 2000 时 Lanczos3 降采样；原图不覆盖。EXIF 旋正待 O4。
 - 命令纪律：`ocr_image` 只接收 `attachment_id` / `lang`；core 从 DB 取 `rel_path`，`spawn_blocking` 内完成解码与识别，返回 OcrPayload JSON，不写库。`rerun_ocr` 另写一条 `ocr_runs`，不覆盖旧记录。
-- CI：`workflow_dispatch` 增加 `enable_ocr` 布尔输入，仓库 Variables 也可设 `ENABLE_OCR=true`；三个桌面 job 在启用时先跑 `scripts/download-ocr-models.sh`，再用 `npm run tauri:build -- --features ocr-ocrs`。默认构建不受影响、断网可用。启用 OCR 的 Release tag 追加 `-ocr` 后缀以区分产物。
+- CI：`workflow_dispatch` 的 `enable_ocr` 默认开启，仓库 Variables 可设 `ENABLE_OCR=false` 显式关闭；三个桌面 job 默认先跑 `scripts/download-ocr-models.sh`，再用 `npm run tauri:build -- --features ocr-ocrs`。模型下载脚本对 huggingface.co 增加 hf-mirror.com 回退；本地开发用 `npm run tauri:build:ocr` / `npm run tauri:dev:ocr`。启用 OCR 的 Release tag 追加 `-ocr` 后缀。
 - 验证：默认 feature 的 `cargo fmt --check` + `cargo clippy --workspace --all-targets --release -- -D warnings` 通过；`cargo test --release --workspace` 24 passed；`npm run build` 通过。
 - `ocr-ocrs` feature 的 Rust/ONNX 代码编译通过后，仍需在本机跑 `bash scripts/download-ocr-models.sh` 并用 golden 图集验证中文召回；未完成前 O1 尚未达到「中文识别跑通」的完整验收。
 
@@ -84,10 +84,11 @@
 
 ## OCR UI 与 Android ML Kit（O2/O3）
 
-- 桌面录入页新增 OCR 三态骨架：识别中（8 秒超时 / 可取消）、校对态（字段置信度徽标 + `needs_review` 黄框 + OCR 原文对照）、失败态（保留原图与手动录入）；`ocr_pending_image` 命令识别尚未保存的内存图片，只返回 payload、不写库。
+- 桌面录入页新增 OCR 三态骨架：识别中（可取消，无前端硬超时）、校对态（字段置信度徽标 + `needs_review` 黄框 + OCR 原文对照）、失败态（保留原图与手动录入）；识别前先调 `ocr_self_check`，缺引擎/缺模型直接显示可操作提示，而不是误报超时。`ocr_pending_image` 命令识别尚未保存的内存图片，只返回 payload、不写库。
 - Android 使用 bundled `text-recognition-chinese`（不声明 INTERNET、不依赖 Play 服务下载）+ `ChineseTextRecognizerOptions` + EXIF 旋正；拍照申请 CAMERA、相册走 Photo Picker；识别在 `Dispatchers.IO`，组装 `OcrPayload` JSON 调 `core.parseOcrDraft`。
 - 两端 OCR 只预填题干/题目名称/解析；`my_answer` / `correct_answer` 任何置信度都留空；公式位统一为 `$□$`，可直接进入二维公式编辑器。
-- 验证：`npm run build`、Android `:app:assembleRelease`、`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`（30 passed）通过。
+- Android 识别加 30 秒超时与请求序号，取消识别后旧结果不会回填；桌面取消同样按请求序号丢弃旧结果。
+- 验证：`npm run build`、Android `:app:assembleRelease`、`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`（30 passed）通过；`cargo check -p mistaka-desktop --release --features ocr-ocrs` 通过；`cargo test -p mistaka-bridge-tauri --release --features ocr-ocrs packed_models_initialize` 通过。
 
 ## LaTeX 归一化契约
 

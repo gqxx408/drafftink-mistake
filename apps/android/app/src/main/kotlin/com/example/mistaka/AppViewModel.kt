@@ -5,11 +5,13 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -74,6 +76,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ocrEngine by lazy { MlKitOcrEngine(app) }
     private val _ocrState = MutableStateFlow(OcrUiState())
     val ocrState: StateFlow<OcrUiState> = _ocrState.asStateFlow()
+    private var ocrRequestId = 0
 
     private val _due = MutableStateFlow<List<DueItem>>(emptyList())
     val due: StateFlow<List<DueItem>> = _due.asStateFlow()
@@ -329,6 +332,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearOcr() {
+        ocrRequestId += 1
         _ocrState.value = OcrUiState()
     }
 
@@ -338,10 +342,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _ocrState.value = OcrUiState(phase = "failed", error = "请先选择一张题目图片。")
             return@launch
         }
+        val requestId = ++ocrRequestId
         _ocrState.value = OcrUiState(phase = "recognizing")
         try {
-            val payload = ocrEngine.recognize(image.bytes)
+            val payload = withTimeout(30_000) { ocrEngine.recognize(image.bytes) }
+            if (requestId != ocrRequestId) return@launch
             val draft = json.decodeFromString<MistakeDraftJson>(core.parseOcrDraft(json.encodeToString(payload)))
+            if (requestId != ocrRequestId) return@launch
             if (draft.title.value.isNotBlank()) updateForm { it.copy(title = draft.title.value) }
             if (draft.stem.value.isNotBlank()) updateForm { it.copy(stem = draft.stem.value) }
             if (draft.analysis.value.isNotBlank()) updateForm { it.copy(analysis = draft.analysis.value) }
@@ -354,8 +361,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 needsReview = draft.stem.needsReview || draft.title.needsReview || draft.analysis.needsReview,
                 error = if (low) "识别置信度较低，已保留原文供对照。请核对原图后手动填写，或重拍一张。" else "",
             )
+        } catch (e: TimeoutCancellationException) {
+            if (requestId == ocrRequestId) {
+                _ocrState.value = OcrUiState(phase = "failed", error = "识别超过 30 秒，已停止等待。原图仍可用，请手动录入或重拍更清晰的图片。")
+            }
         } catch (e: Exception) {
-            _ocrState.value = OcrUiState(phase = "failed", error = "识别未完成，原图仍可用。请手动录入或稍后重试。")
+            if (requestId == ocrRequestId) {
+                _ocrState.value = OcrUiState(phase = "failed", error = "识别未完成，原图仍可用。请手动录入或稍后重试。")
+            }
         }
     }
 

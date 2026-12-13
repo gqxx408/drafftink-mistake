@@ -3,7 +3,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import FormulaEditor from './FormulaEditor.vue'
 import FormulaKeyboard from './FormulaKeyboard.vue'
-import type { Mistake, MistakeInput, OcrDraftDto, PendingImage } from '../types'
+import type { AppFailure, Mistake, MistakeInput, OcrDraftDto, PendingImage } from '../types'
 import { KINDS, SUBJECTS } from '../types'
 import { ocrApi } from '../api/bridge'
 import { insertMathSnippet, nextPlaceholder } from '../utils/mathKeyboard'
@@ -31,7 +31,7 @@ const ocrPhase = ref<OcrPhase>('idle')
 const ocrDraft = ref<OcrDraftDto | null>(null)
 const ocrRawText = ref('')
 const ocrError = ref('')
-const OCR_TIMEOUT_MS = 8000
+let ocrRequestId = 0
 
 type MathField = 'title' | 'stem' | 'my_answer' | 'correct_answer' | 'analysis'
 const mathFields: { key: MathField; label: string }[] = [
@@ -108,6 +108,7 @@ function onNextPlaceholder() {
   if (result) applyInsertion(key, result)
 }
 function clearOcr() {
+  ocrRequestId += 1
   ocrPhase.value = 'idle'
   ocrDraft.value = null
   ocrRawText.value = ''
@@ -136,6 +137,23 @@ function applyOcrDraft(draft: OcrDraftDto, rawText: string) {
   if (low) ocrError.value = '识别置信度较低，已保留原文供对照。请核对原图后手动填写，或重拍一张。'
 }
 
+function ocrFailureMessage(e: unknown): string {
+  const code = e && typeof e === 'object' && 'code' in e
+    ? String((e as AppFailure).code)
+    : ''
+  const detail = e && typeof e === 'object' && 'message' in e
+    ? String((e as AppFailure).message)
+    : ''
+  if (code === 'OCR_ENGINE_UNAVAILABLE') {
+    return '当前桌面包未包含 OCR 引擎。请安装带 OCR 的发布包，或运行 npm run tauri:build:ocr 后重试。原图仍可手动录入。'
+  }
+  if (code === 'OCR_MODEL_NOT_PACKED') {
+    return `OCR 模型未打包：${detail}。请先运行 bash scripts/download-ocr-models.sh，再重新构建桌面端。`
+  }
+  if (code === 'VALIDATION') return `图片数据无效：${detail}`
+  return `识别未完成：${detail || '请稍后重试或手动录入。'}`
+}
+
 async function runOcr() {
   const image = images.value[0]
   if (!image) {
@@ -143,22 +161,23 @@ async function runOcr() {
     ocrError.value = '请先选择一张题目图片。'
     return
   }
+  const requestId = ++ocrRequestId
   ocrPhase.value = 'recognizing'
   ocrError.value = ''
   try {
-    const timeout = new Promise<never>((_, reject) => {
-      window.setTimeout(() => reject(new Error('OCR_TIMEOUT')), OCR_TIMEOUT_MS)
-    })
-    const payloadJson = await Promise.race([ocrApi.recognizePending(image), timeout])
+    await ocrApi.selfCheck()
+    if (requestId !== ocrRequestId) return
+    const payloadJson = await ocrApi.recognizePending(image)
+    if (requestId !== ocrRequestId) return
     const draftJson = await ocrApi.parse(payloadJson)
+    if (requestId !== ocrRequestId) return
     const payload = JSON.parse(payloadJson) as { raw_text?: string }
     applyOcrDraft(JSON.parse(draftJson) as OcrDraftDto, payload.raw_text ?? '')
   } catch (e) {
+    if (requestId !== ocrRequestId) return
     ocrPhase.value = 'failed'
     ocrDraft.value = null
-    ocrError.value = e instanceof Error && e.message === 'OCR_TIMEOUT'
-      ? '识别超时（8 秒）。请重拍更清晰的图片，或改为手动录入。'
-      : '识别未完成。原图仍然可用，请手动录入或稍后重试。'
+    ocrError.value = ocrFailureMessage(e)
   }
 }
 
@@ -293,7 +312,7 @@ function submit() { emit('submit', { ...form }, images.value) }
         </div>
         <div class="ocr-bar">
           <button class="btn btn-outline sm" :disabled="ocrPhase === 'recognizing' || images.length === 0" @click="runOcr">
-            {{ ocrPhase === 'recognizing' ? '识别中…（8 秒超时）' : '识别第一张并预填' }}
+            {{ ocrPhase === 'recognizing' ? '识别中…（可取消）' : '识别第一张并预填' }}
           </button>
           <span class="hintline">只预填题干与解析；我的答案 / 正确答案永远留空</span>
         </div>

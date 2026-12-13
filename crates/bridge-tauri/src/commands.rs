@@ -248,6 +248,16 @@ pub async fn get_stats(state: State<'_, AppState>, range: StatsRange) -> Result<
 
 // ---- OCR：识别在宿主做，core 只解析与记录 ----
 
+/// OCR 自检：返回宿主是否具备可用引擎与模型。UI 在识别前调用，避免用"超时"掩盖配置问题。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn ocr_self_check(app: AppHandle) -> Result<()> {
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|e| AppError::Io(format!("资源目录不可用: {e}")))?;
+    run(move || crate::ocr_engine_pc::self_check(&resource_dir, "chi_sim+eng")).await
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn parse_ocr_draft(payload_json: String) -> Result<String> {
     run(move || mistaka_core::ocr::parse_json(&payload_json)).await

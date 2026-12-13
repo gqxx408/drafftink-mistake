@@ -60,6 +60,7 @@ export const api = {
 
 /** OCR 增量：识别引擎在宿主，core 只解析与记录。 */
 export const ocrApi = {
+  selfCheck: () => call<void>('ocr_self_check'),
   parse: (payloadJson: string) => call<string>('parse_ocr_draft', { payloadJson }),
   appendRun: (runJson: string) => call<void>('append_ocr_run', { runJson }),
   recognize: (attachmentId: string, lang?: string) =>

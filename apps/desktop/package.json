@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "tauri:build": "cargo tauri build"
+    "tauri:build": "cargo tauri build",
+    "tauri:build:ocr": "bash ../../scripts/download-ocr-models.sh && cargo tauri build --features ocr-ocrs",
+    "tauri:dev:ocr": "bash ../../scripts/download-ocr-models.sh && cargo tauri dev --features ocr-ocrs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

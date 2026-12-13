@@ -186,7 +186,7 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
                             enabled = images.isNotEmpty() && ocr.phase != "recognizing",
                             modifier = Modifier.padding(top = 8.dp),
                         ) {
-                            Text(if (ocr.phase == "recognizing") "识别中…" else "识别第一张并预填", fontSize = 11.sp)
+                            Text(if (ocr.phase == "recognizing") "识别中…（30 秒超时，可取消）" else "识别第一张并预填", fontSize = 11.sp)
                         }
                         Text("只预填题干与解析；我的答案 / 正确答案永远留空",
                             color = c.text3, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))

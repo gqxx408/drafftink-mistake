@@ -35,6 +35,7 @@ fn main() {
             mistaka_bridge_tauri::get_detail,
             mistaka_bridge_tauri::submit_review,
             mistaka_bridge_tauri::get_stats,
+            mistaka_bridge_tauri::ocr_self_check,
             mistaka_bridge_tauri::parse_ocr_draft,
             mistaka_bridge_tauri::append_ocr_run,
             mistaka_bridge_tauri::ocr_image,

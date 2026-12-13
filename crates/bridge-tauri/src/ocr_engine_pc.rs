@@ -177,4 +177,15 @@ mod tests {
             ));
         }
     }
+
+    #[test]
+    fn packed_models_initialize() {
+        #[cfg(feature = "ocr-ocrs")]
+        {
+            use super::*;
+            let resource_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../apps/desktop/src-tauri/resources");
+            self_check(&resource_dir, "chi_sim+eng").expect("随包模型应能初始化");
+        }
+    }
 }
