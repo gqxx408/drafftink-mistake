@@ -39,7 +39,6 @@ env:
   ENABLE_OCR: ${{ inputs.enable_ocr == true || vars.ENABLE_OCR == 'true' }}
 
 jobs:
-  # ---------- Rust：全部按 release 校验 ----------
   rust:
     name: Rust release checks
     runs-on: ubuntu-latest
@@ -49,6 +48,18 @@ jobs:
 
       # workspace 含 bridge-tauri / src-tauri，clippy 会执行 gobject-sys / glib-sys
       # 的 build script；即便 desktop job 单独装过依赖，本 job 也必须自带系统库。
+      # 独立仓库：contracts 是同级 path 依赖，先拉到 .deps 再软链到 ../
+      - name: 拉取契约 crate（path 依赖）
+        uses: actions/checkout@v4
+        with:
+          repository: gqxx408/drafftink-contracts
+          path: .deps/drafftink-contracts
+          fetch-depth: 1
+      - name: 建立 path 依赖软链
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.."
+          ln -sfn "$GITHUB_WORKSPACE/.deps/drafftink-contracts" "$GITHUB_WORKSPACE/../drafftink-contracts"
       - name: Install Linux system dependencies for Tauri crates
         run: |
           sudo apt-get update
@@ -100,6 +111,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 独立仓库：contracts 是同级 path 依赖，先拉到 .deps 再软链到 ../
+      - name: 拉取契约 crate（path 依赖）
+        uses: actions/checkout@v4
+        with:
+          repository: gqxx408/drafftink-contracts
+          path: .deps/drafftink-contracts
+          fetch-depth: 1
+      - name: 建立 path 依赖软链
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.."
+          ln -sfn "$GITHUB_WORKSPACE/.deps/drafftink-contracts" "$GITHUB_WORKSPACE/../drafftink-contracts"
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -252,6 +275,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 独立仓库：contracts 是同级 path 依赖，先拉到 .deps 再软链到 ../
+      - name: 拉取契约 crate（path 依赖）
+        uses: actions/checkout@v4
+        with:
+          repository: gqxx408/drafftink-contracts
+          path: .deps/drafftink-contracts
+          fetch-depth: 1
+      - name: 建立 path 依赖软链
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.."
+          ln -sfn "$GITHUB_WORKSPACE/.deps/drafftink-contracts" "$GITHUB_WORKSPACE/../drafftink-contracts"
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -313,6 +348,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 独立仓库：contracts 是同级 path 依赖，先拉到 .deps 再软链到 ../
+      - name: 拉取契约 crate（path 依赖）
+        uses: actions/checkout@v4
+        with:
+          repository: gqxx408/drafftink-contracts
+          path: .deps/drafftink-contracts
+          fetch-depth: 1
+      - name: 建立 path 依赖软链
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.."
+          ln -sfn "$GITHUB_WORKSPACE/.deps/drafftink-contracts" "$GITHUB_WORKSPACE/../drafftink-contracts"
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -374,6 +421,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 独立仓库：contracts 是同级 path 依赖，先拉到 .deps 再软链到 ../
+      - name: 拉取契约 crate（path 依赖）
+        uses: actions/checkout@v4
+        with:
+          repository: gqxx408/drafftink-contracts
+          path: .deps/drafftink-contracts
+          fetch-depth: 1
+      - name: 建立 path 依赖软链
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.."
+          ln -sfn "$GITHUB_WORKSPACE/.deps/drafftink-contracts" "$GITHUB_WORKSPACE/../drafftink-contracts"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

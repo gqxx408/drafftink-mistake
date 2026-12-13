@@ -27,3 +27,6 @@ mistaka-data/
 /apps/desktop/src-tauri/resources/models/*.yml
 /apps/desktop/src-tauri/resources/models/recognition-config.json
 /apps/desktop/src-tauri/resources/models/alphabet.txt
+
+# CI 拉取的 path 依赖
+/.deps/
