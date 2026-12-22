@@ -10,6 +10,7 @@ GITCODE_REPO_URL="${GITCODE_REPO_URL:-git@gitcode.com:gcw_NQzkwjK0/drafftink-mis
 GITCODE_BRANCH="${GITCODE_BRANCH:-main}"
 GITCODE_TOKEN="${GITCODE_TOKEN:-}"
 GITCODE_SSH_KEY="${GITCODE_SSH_KEY:-}"
+GITCODE_USER="${GITCODE_USER:-oauth2}"
 
 if [ -z "$TAG" ] || [ -z "$COMMIT_SHA" ]; then
   echo "::error::TAG and COMMIT_SHA are required"
@@ -60,7 +61,21 @@ else
   fi
   echo "Using GitCode HTTPS token."
   PUSH_URL="$(ssh_to_https "$GITCODE_REPO_URL")"
-  AUTH_HEADER="Authorization: Basic $(printf 'oauth2:%s' "$GITCODE_TOKEN" | base64 -w0)"
+  AUTH_HEADER="Authorization: Basic $(printf '%s:%s' "$GITCODE_USER" "$GITCODE_TOKEN" | base64 -w0)"
+  # GitCode 偶发会忽略 extraheader 并挑战用户名；用 askpass 兜底，且禁止交互式卡死。
+  ASKPASS="$(mktemp)"
+  trap 'rm -f "$ASKPASS"' EXIT
+  cat > "$ASKPASS" <<'ASKPASS_EOF'
+#!/usr/bin/env bash
+case "$1" in
+  *Username*|*username*) printf '%s\n' "$GITCODE_USER" ;;
+  *Password*|*password*) printf '%s\n' "$GITCODE_TOKEN" ;;
+  *) printf '' ;;
+esac
+ASKPASS_EOF
+  chmod 700 "$ASKPASS"
+  export GIT_ASKPASS="$ASKPASS"
+  export GIT_TERMINAL_PROMPT=0
 fi
 
 echo "Pushing branch '$GITCODE_BRANCH' and tag '$TAG' to GitCode mirror."
