@@ -259,6 +259,39 @@ pub async fn ocr_self_check(app: AppHandle) -> Result<()> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub fn judge_answer(expected: String, actual: String) -> Result<String> {
+    serde_json::to_string(&mistaka_core::judge_answer(
+        &expected,
+        &actual,
+        mistaka_core::AnswerKind::Auto,
+    ))
+    .map_err(|e| AppError::Io(format!("判分结果序列化失败: {e}")))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn submit_review_with_source(
+    state: State<'_, AppState>,
+    id: String,
+    grade: String,
+    elapsed_ms: u32,
+    source: String,
+) -> Result<mistaka_core::model::ReviewState> {
+    let core = state.core.clone();
+    run(move || {
+        let id =
+            Uuid::parse_str(&id).map_err(|e| AppError::Validation(format!("错题 id 无效: {e}")))?;
+        let grade = grade
+            .parse::<mistaka_core::model::Grade>()
+            .map_err(|e| AppError::Validation(e.to_string()))?;
+        let source = source
+            .parse::<mistaka_core::GradeSource>()
+            .map_err(AppError::Validation)?;
+        core.submit_review_with_source(id, grade, elapsed_ms, source)
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub async fn parse_ocr_draft(payload_json: String) -> Result<String> {
     run(move || mistaka_core::ocr::parse_json(&payload_json)).await
 }

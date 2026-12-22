@@ -462,13 +462,13 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         let scope = self.scope()?;
         let mut stmt = conn
             .prepare(
-                "SELECT l.id, l.mistake_id, l.graded_at, l.grade, l.correct, l.elapsed_ms
+                "SELECT l.id, l.mistake_id, l.graded_at, l.grade, l.correct, l.elapsed_ms, l.grade_source
                  FROM review_logs l JOIN mistakes m ON m.id = l.mistake_id
                  WHERE l.mistake_id = ?1 AND m.account_id = ?2 AND m.term_id = ?3
                  ORDER BY l.graded_at DESC",
             )
             .map_err(db_err)?;
-        let rows: Vec<(String, String, String, String, i64, i64)> = stmt
+        let rows: Vec<(String, String, String, String, i64, i64, String)> = stmt
             .query_map(params![mistake_id.to_string(), scope.0, scope.1], |r| {
                 Ok((
                     r.get(0)?,
@@ -477,13 +477,14 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
                     r.get(3)?,
                     r.get(4)?,
                     r.get(5)?,
+                    r.get(6)?,
                 ))
             })
             .map_err(db_err)?
             .collect::<std::result::Result<_, _>>()
             .map_err(db_err)?;
         rows.into_iter()
-            .map(|(id, mid, graded, grade, correct, ms)| {
+            .map(|(id, mid, graded, grade, correct, ms, source)| {
                 Ok(mistaka_core::model::ReviewLog {
                     id: parse_uuid(&id)?,
                     mistake_id: parse_uuid(&mid)?,
@@ -491,6 +492,7 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
                     grade: grade.parse()?,
                     correct: correct != 0,
                     elapsed_ms: ms as u32,
+                    grade_source: source.parse().unwrap_or_default(),
                 })
             })
             .collect()
@@ -515,15 +517,16 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         }
         let tx = conn.unchecked_transaction().map_err(db_err)?;
         tx.execute(
-            "INSERT INTO review_logs (id, mistake_id, graded_at, grade, correct, elapsed_ms)
-             VALUES (?1,?2,?3,?4,?5,?6)",
+            "INSERT INTO review_logs (id, mistake_id, graded_at, grade, correct, elapsed_ms, grade_source)
+             VALUES (?1,?2,?3,?4,?5,?6,?7)",
             params![
                 log.id.to_string(),
                 log.mistake_id.to_string(),
                 log.graded_at.to_rfc3339(),
                 log.grade.as_str(),
                 log.correct as i32,
-                log.elapsed_ms as i64
+                log.elapsed_ms as i64,
+                log.grade_source.as_str()
             ],
         )
         .map_err(db_err)?;

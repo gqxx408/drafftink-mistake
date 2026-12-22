@@ -4,6 +4,16 @@ export type Subject = 'math' | 'chinese' | 'english' | 'physics' | 'chemistry' |
 export type ErrorKind = 'careless' | 'concept_gap' | 'calculation' | 'misread' | 'unknown'
 export type Phase = 'new' | 'learning' | 'reviewing' | 'mastered' | 'lapsed'
 export type Grade = 'again' | 'hard' | 'good' | 'easy'
+export type GradeSource = 'self' | 'objective' | 'overridden'
+
+export interface AnswerVerdictDto {
+  correct: boolean
+  confidence: number
+  reason: string
+  kind: 'auto' | 'numeric' | 'latex' | 'text'
+  normalized_expected: string
+  normalized_actual: string
+}
 
 export interface Account {
   id: string

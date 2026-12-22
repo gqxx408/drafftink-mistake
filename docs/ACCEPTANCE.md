@@ -82,6 +82,13 @@
 - 预览时把公式里的录入占位符 `□` 转换为 `\square`，避免 KaTeX 对 Unicode 字符的警告；复习卡、错题详情和草稿预览均启用该转换。
 - 验证：`npm run build`、`cargo fmt --all -- --check`、`cargo test --release --workspace`（27 passed）通过。
 
+## M1 客观判分
+
+- `drafftink-contracts` 新增 `answer_judge`：数值（分数/小数/百分比/单位）、LaTeX（归一 + 数值等价）、文本（全角/标点/大小写归一）三类判定，纯函数、零 IO。
+- core 新增 `judge_answer` 与 `submit_review_with_source`；`review_logs` 迁移 `004_answer_judge.sql` 增加 `grade_source`，默认 `self` 保持历史数据兼容。
+- 桌面/Android 揭示答案后显示客观判定建议；用户最终掌握程度仍可自评，与客观判定不一致时记录 `overridden`。
+- 验证：contracts release 56 passed；workspace `cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、`npm run build`、Android `:app:assembleRelease` 通过。
+
 ## OCR UI 与 Android ML Kit（O2/O3）
 
 - 桌面录入页新增 OCR 三态骨架：识别中（可取消，无前端硬超时）、校对态（字段置信度徽标 + `needs_review` 黄框 + OCR 原文对照）、失败态（保留原图与手动录入）；识别前先调 `ocr_self_check`，缺引擎/缺模型直接显示可操作提示，而不是误报超时。`ocr_pending_image` 命令识别尚未保存的内存图片，只返回 payload、不写库。

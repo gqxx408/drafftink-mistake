@@ -73,7 +73,7 @@ fn migration_is_idempotent() {
         assert_eq!(
             conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            3
+            4
         );
     }
 }

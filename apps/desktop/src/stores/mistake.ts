@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '../api/bridge'
 import type {
-  Grade, Mistake, MistakeBrief, MistakeFilter, MistakeInput, PendingImage, StatsDto,
+  Grade, GradeSource, Mistake, MistakeBrief, MistakeFilter, MistakeInput, PendingImage, StatsDto,
 } from '../types'
 
 export const useMistakeStore = defineStore('mistake', () => {
@@ -65,8 +65,8 @@ export const useMistakeStore = defineStore('mistake', () => {
     await Promise.all([refreshDue(), refreshBook(EMPTY_FILTER)])
   }
 
-  async function grade(id: string, gradeValue: Grade, elapsedMs: number) {
-    const state = await guard(() => api.review(id, gradeValue, elapsedMs))
+  async function grade(id: string, gradeValue: Grade, elapsedMs: number, source: GradeSource = 'self') {
+    const state = await guard(() => api.reviewWithSource(id, gradeValue, elapsedMs, source))
     await Promise.all([refreshDue(), refreshStats()])
     return state
   }

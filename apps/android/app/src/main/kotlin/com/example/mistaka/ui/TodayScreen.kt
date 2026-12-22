@@ -50,6 +50,7 @@ fun TodayScreen(vm: AppViewModel, onOpenMe: () -> Unit) {
     val due by vm.due.collectAsState()
     val selected by vm.selectedIndex.collectAsState()
     val revealed by vm.revealed.collectAsState()
+    val verdict by vm.answerVerdict.collectAsState()
     val completed by vm.completed.collectAsState()
     val context by vm.context.collectAsState()
     val current = due.getOrNull(selected)
@@ -196,6 +197,19 @@ fun TodayScreen(vm: AppViewModel, onOpenMe: () -> Unit) {
                                     .padding(11.dp, 13.dp),
                             ) {
                                 Text("解析 · ${current.record.analysis}", color = c.text2, fontSize = 12.5.sp, lineHeight = 22.sp)
+                            }
+                            verdict?.let { v ->
+                                Column(
+                                    modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(if (v.correct) c.successSoft else c.dangerSoft)
+                                        .border(1.dp, if (v.correct) c.success else c.danger, RoundedCornerShape(10.dp))
+                                        .padding(10.dp, 12.dp),
+                                ) {
+                                    Text("客观判定：${if (v.correct) "答对" else "答错"} · ${v.reason}",
+                                        color = if (v.correct) c.success else c.danger, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("把握 ${(v.confidence * 100).toInt()}% · 最终以你选择的掌握程度为准；不一致会记录为「用户覆盖」。",
+                                        color = c.text3, fontSize = 10.5.sp, modifier = Modifier.padding(top = 4.dp))
+                                }
                             }
                             Text(
                                 "判分在底部：选一个掌握程度，Rust core 会自动算出下次复习日。",

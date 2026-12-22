@@ -159,6 +159,7 @@ mod tests {
                 grade: Grade::Good,
                 correct: Grade::Good.is_correct(),
                 elapsed_ms: 0,
+                grade_source: Default::default(),
             }
             .correct
         );

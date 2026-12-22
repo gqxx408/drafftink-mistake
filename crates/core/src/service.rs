@@ -253,8 +253,34 @@ impl AppCore {
         self.repo.set_starred(id, starred, self.clock.now())
     }
 
+    /// 客观判分建议：纯函数，不读库、不写库；UI 可据此提示但仍由用户确认。
+    pub fn judge_answer(&self, expected: &str, actual: &str) -> Result<String> {
+        serde_json::to_string(&drafftink_contracts::judge_answer(
+            expected,
+            actual,
+            drafftink_contracts::AnswerKind::Auto,
+        ))
+        .map_err(|e| AppError::Io(format!("判分结果序列化失败: {e}")))
+    }
+
     /// 提交重做：调度 + 写日志由 infra 放在一个事务内完成。
     pub fn submit_review(&self, id: Uuid, grade: Grade, elapsed_ms: u32) -> Result<ReviewState> {
+        self.submit_review_with_source(
+            id,
+            grade,
+            elapsed_ms,
+            drafftink_contracts::GradeSource::SelfGrade,
+        )
+    }
+
+    /// 带判分来源的提交：objective=客观判定，overridden=用户覆盖客观判定。
+    pub fn submit_review_with_source(
+        &self,
+        id: Uuid,
+        grade: Grade,
+        elapsed_ms: u32,
+        grade_source: drafftink_contracts::GradeSource,
+    ) -> Result<ReviewState> {
         let current = self.repo.get_state(id)?.ok_or(AppError::NotFound)?;
         let next = srs::schedule(current, grade, self.clock.as_ref());
         let log = ReviewLog {
@@ -264,6 +290,7 @@ impl AppCore {
             grade,
             correct: grade.is_correct(),
             elapsed_ms,
+            grade_source,
         };
         self.repo.append_review(&next, &log)?;
         tracing::info!(mistake_id = %id, grade = grade.as_str(), due_at = %next.due_at.to_rfc3339(), "review submitted");

@@ -243,6 +243,36 @@ impl MistakaCore {
         )?))
     }
 
+    /// 客观判分建议：返回 AnswerVerdict JSON，UI 仍需用户确认。
+    pub fn judge_answer(&self, expected: String, actual: String) -> Result<String, CoreError> {
+        Ok(self.inner.judge_answer(&expected, &actual)?)
+    }
+
+    /// 带判分来源的提交：source 取 self / objective / overridden。
+    pub fn submit_review_with_source(
+        &self,
+        id: String,
+        grade: Grade,
+        elapsed_ms: u32,
+        source: String,
+    ) -> Result<ReviewStateRecord, CoreError> {
+        let core_grade = match grade {
+            Grade::Again => CoreGrade::Again,
+            Grade::Hard => CoreGrade::Hard,
+            Grade::Good => CoreGrade::Good,
+            Grade::Easy => CoreGrade::Easy,
+        };
+        let source = source
+            .parse::<mistaka_core::GradeSource>()
+            .map_err(CoreError::Validation)?;
+        Ok(to_state_record(&self.inner.submit_review_with_source(
+            parse_id(&id)?,
+            core_grade,
+            elapsed_ms,
+            source,
+        )?))
+    }
+
     pub fn review_state(&self, id: String) -> Result<ReviewStateRecord, CoreError> {
         Ok(to_state_record(&self.inner.review_state(parse_id(&id)?)?))
     }

@@ -5,7 +5,7 @@ import { api } from '../api/bridge'
 import { useMistakeStore } from '../stores/mistake'
 import { useUiStore } from '../stores/ui'
 import { GRADES, ERROR_LABELS, GRADE_LABELS, SUBJECT_LABELS } from '../types'
-import type { Grade, Mistake } from '../types'
+import type { AnswerVerdictDto, Grade, GradeSource, Mistake } from '../types'
 import { renderRichText } from '../utils/markdown'
 
 const store = useMistakeStore()
@@ -15,6 +15,8 @@ const revealed = ref(false)
 const startedAt = ref(Date.now())
 const doneIds = ref<string[]>([])
 const attachmentUrls = ref<Record<string, string>>({})
+const verdict = ref<AnswerVerdictDto | null>(null)
+const judging = ref(false)
 
 const current = computed(() => store.due[index.value] ?? null)
 const fullQueue = computed(() => [...doneIds.value.map((id) => store.due.find((m) => m.id === id)).filter(Boolean), ...store.due] as Mistake[])
@@ -31,6 +33,8 @@ const accuracy = computed(() => {
 
 watch(current, async (m) => {
   revealed.value = false
+  verdict.value = null
+  judging.value = false
   startedAt.value = Date.now()
   if (!m) return
   const urls: Record<string, string> = {}
@@ -64,12 +68,34 @@ function dueLabel(dueAt: string): string {
   return d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 }
 
+async function revealAnswer() {
+  revealed.value = true
+  if (!current.value || verdict.value || judging.value) return
+  const expected = current.value.correct_answer || ''
+  const actual = current.value.my_answer || ''
+  if (!expected.trim() || !actual.trim()) return
+  judging.value = true
+  try {
+    verdict.value = JSON.parse(await api.judgeAnswer(expected, actual)) as AnswerVerdictDto
+  } catch {
+    verdict.value = null
+  } finally {
+    judging.value = false
+  }
+}
+
+function gradeSource(g: Grade): GradeSource {
+  if (!verdict.value) return 'self'
+  const userCorrect = g === 'good' || g === 'easy'
+  return userCorrect === verdict.value.correct ? 'objective' : 'overridden'
+}
+
 async function submitGrade(g: Grade) {
   if (!current.value) return
   const id = current.value.id
   const elapsed = Math.min(Date.now() - startedAt.value, 3_600_000)
   try {
-    const next = await store.grade(id, g, elapsed)
+    const next = await store.grade(id, g, elapsed, gradeSource(g))
     if (!doneIds.value.includes(id)) doneIds.value.push(id)
     ui.toast(`${GRADE_LABELS[g]} · 下次 ${new Date(next.due_at).toLocaleString('zh-CN')}`)
     if (index.value >= store.due.length) index.value = 0
@@ -164,10 +190,19 @@ async function resetToday() {
               </div>
             </div>
             <div class="analysis"><b>解析 · </b><span v-html="renderRichText(current.analysis || '暂无解析', true)" /></div>
+            <div v-if="judging" class="judge-card">客观判分中…</div>
+            <div v-else-if="verdict" class="judge-card" :class="verdict.correct ? 'ok' : 'bad'">
+              <b>客观判定：{{ verdict.correct ? '答对' : '答错' }}</b>
+              <span>{{ verdict.reason }} · 把握 {{ Math.round(verdict.confidence * 100) }}%</span>
+              <span v-if="verdict.correct && (verdict.kind === 'numeric' || verdict.kind === 'latex')">
+                归一化：{{ verdict.normalized_actual }} / {{ verdict.normalized_expected }}
+              </span>
+              <em>最终掌握程度仍以你点击下方按钮为准；与客观判定不一致会记录为"用户覆盖"。</em>
+            </div>
           </div>
 
           <div class="qcard-actions">
-            <button v-if="!revealed" class="reveal-btn" @click="revealed = true">
+            <button v-if="!revealed" class="reveal-btn" @click="revealAnswer">
               <AppIcon name="i-eye" size="sm" /> 显示答案与解析
             </button>
             <div v-else>

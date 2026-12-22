@@ -44,6 +44,16 @@ data class DueItem(val record: MistakeRecord, val state: ReviewStateJson)
 
 data class PendingImage(val name: String, val mime: String, val bytes: ByteArray)
 
+@Serializable
+data class AnswerVerdictJson(
+    val correct: Boolean,
+    val confidence: Float,
+    val reason: String,
+    val kind: String,
+    @SerialName("normalized_expected") val normalizedExpected: String,
+    @SerialName("normalized_actual") val normalizedActual: String,
+)
+
 data class OcrUiState(
     val phase: String = "idle",
     val rawText: String = "",
@@ -233,15 +243,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _answerVerdict = MutableStateFlow<AnswerVerdictJson?>(null)
+    val answerVerdict: StateFlow<AnswerVerdictJson?> = _answerVerdict.asStateFlow()
+
     private var currentOpenedAt = System.currentTimeMillis()
 
     fun selectDue(index: Int) {
         _selectedIndex.value = index.coerceIn(0, (_due.value.size - 1).coerceAtLeast(0))
         _revealed.value = false
+        _answerVerdict.value = null
         currentOpenedAt = System.currentTimeMillis()
     }
 
-    fun setRevealed(value: Boolean) { _revealed.value = value }
+    fun setRevealed(value: Boolean) {
+        _revealed.value = value
+        if (!value || _answerVerdict.value != null) return
+        val item = _due.value.getOrNull(_selectedIndex.value) ?: return
+        val expected = item.record.correctAnswer
+        val actual = item.record.myAnswer
+        if (expected.isBlank() || actual.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                _answerVerdict.value = json.decodeFromString<AnswerVerdictJson>(
+                    core.judgeAnswer(expected, actual)
+                )
+            }.onFailure { _answerVerdict.value = null }
+        }
+    }
 
     fun gradeCurrent(gradeKey: String) = viewModelScope.launch(Dispatchers.IO) {
         val item = _due.value.getOrNull(_selectedIndex.value) ?: return@launch
@@ -250,12 +278,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _busy.value = true
         runCatching {
             val grade = Grade.valueOf(gradeKey.uppercase(Locale.US))
-            val next = core.submitReview(item.record.id, grade, elapsedMs.toUInt())
+            val verdict = _answerVerdict.value
+            val userCorrect = gradeKey.equals("good", true) || gradeKey.equals("easy", true)
+            val source = when {
+                verdict == null -> "self"
+                verdict.correct == userCorrect -> "objective"
+                else -> "overridden"
+            }
+            val next = core.submitReviewWithSource(item.record.id, grade, elapsedMs.toUInt(), source)
             val local = java.time.Instant.ofEpochSecond(next.dueAtUnix)
                 .atZone(java.time.ZoneId.systemDefault())
                 .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
-            _message.value = "下次复习：$local"
+            _message.value = "下次复习：$local · ${when (source) { "objective" -> "客观判定一致"; "overridden" -> "已覆盖客观判定"; else -> "自评" }}"
             _revealed.value = false
+            _answerVerdict.value = null
             _completed.value = _completed.value + 1
             refreshAllUnsafe()
         }.onFailure { notifyError(it, "提交判分失败") }

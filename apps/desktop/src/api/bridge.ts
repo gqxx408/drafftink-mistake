@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import type {
-  Account, AccountContext, AppFailure, Grade, Mistake, MistakeBrief, MistakeDetail,
+  Account, AccountContext, AppFailure, Grade, GradeSource, Mistake, MistakeBrief, MistakeDetail,
   MistakeFilter, MistakeInput, PendingImage, ReviewState, StatsDto, StatsRange, Term, TermInput,
 } from '../types'
 
@@ -45,6 +45,10 @@ export const api = {
   reviewState: (id: string) => call<ReviewState>('get_review_state', { id }),
   review: (mistakeId: string, grade: Grade, elapsedMs: number) =>
     call<ReviewState>('submit_review', { mistakeId, grade, elapsedMs }),
+  reviewWithSource: (mistakeId: string, grade: Grade, elapsedMs: number, source: GradeSource) =>
+    call<ReviewState>('submit_review_with_source', { mistakeId, grade, elapsedMs, source }),
+  judgeAnswer: (expected: string, actual: string) =>
+    call<string>('judge_answer', { expected, actual }),
   stats: (range: StatsRange) => call<StatsDto>('get_stats', { range }),
   exportData: (format: 'json' | 'csv') => call<string>('export_data', { format }),
   exportTo: (format: 'json' | 'csv', target: string) =>

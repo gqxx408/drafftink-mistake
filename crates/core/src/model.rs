@@ -166,6 +166,9 @@ pub struct ReviewLog {
     pub grade: Grade,
     pub correct: bool,
     pub elapsed_ms: u32,
+    /// 判分来源：历史记录默认 self，新记录可为 objective / overridden。
+    #[serde(default)]
+    pub grade_source: drafftink_contracts::GradeSource,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

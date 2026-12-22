@@ -761,6 +761,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_export_json(
     ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_judge_answer(
+    ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_account_terms(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_briefs(
@@ -784,6 +786,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_stats(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_submit_review(
+    ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_submit_review_with_source(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_switch_context(
     ): Int
@@ -846,6 +850,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_export_json(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_judge_answer(`ptr`: Long,`expected`: RustBuffer.ByValue,`actual`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_account_terms(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_briefs(`ptr`: Long,`filterJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -869,6 +875,8 @@ internal object UniffiLib {
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_stats(`ptr`: Long,`fromUnix`: Long,`toUnix`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_submit_review(`ptr`: Long,`id`: RustBuffer.ByValue,`grade`: RustBuffer.ByValue,`elapsedMs`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_submit_review_with_source(`ptr`: Long,`id`: RustBuffer.ByValue,`grade`: RustBuffer.ByValue,`elapsedMs`: Int,`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_switch_context(`ptr`: Long,`accountId`: RustBuffer.ByValue,`termId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1034,6 +1042,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_export_json() and 0xFFFF) != 11480) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_judge_answer() and 0xFFFF) != 7060) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_list_account_terms() and 0xFFFF) != 48141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1068,6 +1079,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_submit_review() and 0xFFFF) != 35032) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_submit_review_with_source() and 0xFFFF) != 46676) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_switch_context() and 0xFFFF) != 63611) {
@@ -1587,6 +1601,11 @@ public interface MistakaCoreInterface {
     
     fun `exportJson`(): kotlin.String
     
+    /**
+     * 客观判分建议：返回 AnswerVerdict JSON，UI 仍需用户确认。
+     */
+    fun `judgeAnswer`(`expected`: kotlin.String, `actual`: kotlin.String): kotlin.String
+    
     fun `listAccountTerms`(`accountId`: kotlin.String): kotlin.String
     
     /**
@@ -1622,6 +1641,11 @@ public interface MistakaCoreInterface {
     fun `stats`(`fromUnix`: kotlin.Long, `toUnix`: kotlin.Long): kotlin.String
     
     fun `submitReview`(`id`: kotlin.String, `grade`: Grade, `elapsedMs`: kotlin.UInt): ReviewStateRecord
+    
+    /**
+     * 带判分来源的提交：source 取 self / objective / overridden。
+     */
+    fun `submitReviewWithSource`(`id`: kotlin.String, `grade`: Grade, `elapsedMs`: kotlin.UInt, `source`: kotlin.String): ReviewStateRecord
     
     fun `switchContext`(`accountId`: kotlin.String, `termId`: kotlin.String): kotlin.String
     
@@ -1934,6 +1958,25 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
     
 
     
+    /**
+     * 客观判分建议：返回 AnswerVerdict JSON，UI 仍需用户确认。
+     */
+    @Throws(CoreException::class)override fun `judgeAnswer`(`expected`: kotlin.String, `actual`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_judge_answer(
+        it,
+        
+        FfiConverterString.lower(`expected`),
+        FfiConverterString.lower(`actual`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(CoreException::class)override fun `listAccountTerms`(`accountId`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -2123,6 +2166,27 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
         FfiConverterString.lower(`id`),
         FfiConverterTypeGrade.lower(`grade`),
         FfiConverterUInt.lower(`elapsedMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 带判分来源的提交：source 取 self / objective / overridden。
+     */
+    @Throws(CoreException::class)override fun `submitReviewWithSource`(`id`: kotlin.String, `grade`: Grade, `elapsedMs`: kotlin.UInt, `source`: kotlin.String): ReviewStateRecord {
+            return FfiConverterTypeReviewStateRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_submit_review_with_source(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeGrade.lower(`grade`),
+        FfiConverterUInt.lower(`elapsedMs`),
+        FfiConverterString.lower(`source`),_status)
 }
     }
     )

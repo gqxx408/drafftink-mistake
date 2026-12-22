@@ -10,5 +10,9 @@ pub mod service;
 pub mod srs;
 pub mod stats;
 
+pub use drafftink_contracts::answer_judge as answer;
+pub use drafftink_contracts::{
+    infer_answer_kind, judge_answer, AnswerKind, AnswerVerdict, GradeSource,
+};
 pub use error::{AppError, Result};
 pub use service::AppCore;
