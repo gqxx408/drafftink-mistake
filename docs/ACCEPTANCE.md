@@ -117,13 +117,13 @@
 
 - Release job 现在同步发布到 GitCode 镜像 `https://gitcode.com/gcw_NQzkwjK0/drafftink-mistakes.git`：同一个 tag 先 push 到镜像，再调用 GitCode v5 API 创建/复用 Release 并上传产物。
 - 需要仓库 Secret `GITCODE_TOKEN`（GitCode 用户访问令牌，具备仓库写权限）。可选 Variables：`GITCODE_REPO_URL`、`GITCODE_API_BASE`。token 只经环境变量与 HTTP 参数传递，不落到产物或日志。
-- `nightly` 通道映射 GitCode `pre`，`stable` 映射 `latest`；Release tag 与 GitHub 保持一致（OCR 构建带 `-ocr` 后缀）。
+- `nightly` 通道映射 GitCode `pre`，`stable` 映射 `latest`；Release tag 与 GitHub 保持一致，格式为 `nightly-YYMMDD-N` / `stable-YYMMDD-N`，不再带 `-ocr` 后缀。
 
-- `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；`rust` + Linux / macOS / Windows 桌面端 + Android 全部按 release 验证。
+- `.github/workflows/ci.yml`：push 到 `main`/`master`、PR 与手动触发；`rust` + Linux / Windows 桌面端 + Android 全部按 release 验证；macOS 从 `.github/workflows/macos.yml` 单独手动触发。
 - 桌面端分平台产物：Linux 出 `deb` / `rpm` / `AppImage`；macOS 出 `dmg` + `.app`；Windows 出 NSIS `exe` + `msi`。
-- 每次 push `main`/`master` 或手动 `workflow_dispatch` 都会发布；PR 只构建不发布。
-- 版本号格式：`v<BASE>-<channel>.<YYMMDD>.<SEQ>`，例如 `v0.1.0-nightly.261128.1`。`SEQ` 每天从 1 开始，同一天多次发布递增；nightly 为 prerelease，stable 为正式版。
-- 自定义：手动触发时填 `channel`（nightly/stable）与 `base_version`；push 无法交互，可在 commit message 写 `[stable]` 或 `[nightly]` 选择通道；长期默认可在仓库 Variables 设置 `RELEASE_CHANNEL`、`BASE_VERSION`（缺省分别为 `nightly`、`0.1.0`）。优先级：手动输入 > commit 标记 > 仓库变量 > 默认。
+- 仅手动 `workflow_dispatch` 会发布；push 与 PR 只构建不发布。
+- 版本号格式：`<channel>-<YYMMDD>-<SEQ>`，例如 `nightly-261222-1`。`SEQ` 每天从 1 开始，同一天多次发布递增；nightly 为 prerelease，stable 为正式版。
+- 自定义：手动触发时必须选择 `channel`（nightly/stable）；不再使用 `base_version`、commit 标记或仓库变量选择通道。
 - Release 由 `softprops/action-gh-release` 创建，上传 `exe / msi / deb / rpm / dmg / AppImage / apk`。
 - 曾尝试额外产出 Flatpak，但已按用户要求取消，移除 `scripts/build-flatpak.sh`、`packaging/flatpak/` 及对应 CI/发布步骤。
 - `rust` job：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、CLI release 冒烟。

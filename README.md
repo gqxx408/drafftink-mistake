@@ -117,7 +117,7 @@ bash scripts/download-ocr-models.sh
 cd apps/desktop && npm run tauri:build -- --features ocr-ocrs
 ```
 
-模型落在 `apps/desktop/src-tauri/resources/models/`（不提交），运行时映射到 `models/`。缺模型时返回 `OCR_MODEL_NOT_PACKED`。CI 可在手动触发时勾选 `enable_ocr`，或设置仓库变量 `ENABLE_OCR=true`；带 OCR 的 Release tag 会追加 `-ocr` 后缀。
+模型落在 `apps/desktop/src-tauri/resources/models/`（不提交），运行时映射到 `models/`。缺模型时返回 `OCR_MODEL_NOT_PACKED`。CI 默认构建带 OCR；tag 不再追加 `-ocr` 后缀。
 
 ---
 
@@ -133,11 +133,11 @@ cd apps/desktop && npm run tauri:build -- --features ocr-ocrs
 
 ## CI 与发布
 
-`.github/workflows/ci.yml`：push 到 `main`/`master`、PR、手动触发均运行；`rust` + Linux/macOS/Windows 桌面 + Android 全部按 release 验证。
+`.github/workflows/ci.yml`：push 到 `main`/`master`、PR、手动触发均运行；`rust` + Linux/Windows 桌面 + Android 按 release 验证。macOS 在 `.github/workflows/macos.yml` 单独手动触发。
 
-- 每次 push 到 `main`/`master` 或手动触发都会发布；PR 只构建不发布。
-- 版本号：`v<BASE>-<channel>.<YYMMDD>.<SEQ>`，如 `v0.1.0-nightly.261128.1`；`SEQ` 当天递增。
-- 通道选择优先级：手动输入 > commit message 中的 `[stable]` / `[nightly]` > 仓库变量 `RELEASE_CHANNEL` / `BASE_VERSION` > 默认 `nightly`。
+- 仅手动触发 `workflow_dispatch` 会发布；push 与 PR 只构建不发布。
+- 版本号：`nightly-YYMMDD-N` 或 `stable-YYMMDD-N`，如 `nightly-261222-1`；`N` 当天从 1 开始递增。
+- 通道必须由手动触发时选择：`nightly` 或 `stable`。
 - GitHub Release 后会同步推送到 GitCode 镜像并上传资产；需要 Secret `GITCODE_TOKEN`，可选 `GITCODE_SSH_KEY`、变量 `GITCODE_REPO_URL` / `GITCODE_BRANCH` / `GITCODE_API_BASE`。
 - Android 发布运行缺少 `MISTAKA_KEYSTORE_BASE64` / `MISTAKA_KEYSTORE_PROPERTIES_B64` 会直接失败，避免发布未签名 APK；本机用 `bash scripts/print-ci-secrets.sh` 生成。
 - RPM 签名可选配置 `RPM_GPG_PRIVATE_KEY` / `RPM_GPG_NAME` / `RPM_GPG_PASSPHRASE`。

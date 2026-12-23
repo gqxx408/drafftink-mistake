@@ -92,7 +92,7 @@ cargo run --release -p mistaka-cli -- --data-dir /tmp/mistaka-smoke due
 ## 5. 提交与 PR
 
 - 分支：从 `main` 切出功能分支；提交信息简洁说明动机与影响范围。
-- 发布通道可用 commit message 的 `[stable]` / `[nightly]` 标记（详见 [`README.md`](README.md) 的「CI 与发布」）。
+- 发布通道由 `workflow_dispatch` 手动选择 `nightly` / `stable`（详见 [`README.md`](README.md) 的「CI 与发布」）。
 - PR 描述建议包含：
   1. 改动目的与涉及层（core / infra / bridge / UI）；
   2. 是否新增或修改 core API，双端是否同步；
