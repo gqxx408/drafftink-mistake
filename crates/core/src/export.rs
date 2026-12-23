@@ -4,20 +4,33 @@ use serde::Serialize;
 
 use crate::{
     error::{AppError, Result},
-    model::Mistake,
+    model::{KnowledgePoint, Mistake},
     ocr::OcrRun,
 };
+
+pub const EXPORT_SCHEMA_VERSION: u32 = 1;
 
 /// 完整快照：OCR 文本与 blobs/ 一起备份，恢复后才能重跑识别。
 #[derive(Debug, Serialize)]
 pub struct ExportSnapshot<'a> {
+    pub schema_version: u32,
     pub mistakes: &'a [Mistake],
     pub ocr_runs: &'a [OcrRun],
+    pub knowledge_points: &'a [KnowledgePoint],
 }
 
-pub fn to_json(mistakes: &[Mistake], ocr_runs: &[OcrRun]) -> Result<String> {
-    serde_json::to_string_pretty(&ExportSnapshot { mistakes, ocr_runs })
-        .map_err(|e| AppError::Io(format!("JSON 序列化失败: {e}")))
+pub fn to_json(
+    mistakes: &[Mistake],
+    ocr_runs: &[OcrRun],
+    knowledge_points: &[KnowledgePoint],
+) -> Result<String> {
+    serde_json::to_string_pretty(&ExportSnapshot {
+        schema_version: EXPORT_SCHEMA_VERSION,
+        mistakes,
+        ocr_runs,
+        knowledge_points,
+    })
+    .map_err(|e| AppError::Io(format!("JSON 序列化失败: {e}")))
 }
 
 fn csv_cell(s: &str) -> String {
@@ -114,7 +127,8 @@ mod tests {
 
     #[test]
     fn json_roundtrip() {
-        let json = to_json(&[sample()], &[]).unwrap();
+        let json = to_json(&[sample()], &[], &[]).unwrap();
+        assert!(json.contains("\"schema_version\": 1"));
         let back: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert!(back["ocr_runs"].as_array().unwrap().is_empty());
         let mistakes: Vec<Mistake> = serde_json::from_value(back["mistakes"].clone()).unwrap();

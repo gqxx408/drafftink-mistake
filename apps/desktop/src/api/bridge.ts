@@ -64,6 +64,36 @@ export const api = {
 }
 
 /** OCR 增量：识别引擎在宿主，core 只解析与记录。 */
+export interface ImportPreviewDto {
+  total: number
+  new_count: number
+  duplicate_count: number
+  exact_count: number
+  likely_count: number
+  candidates: {
+    existing_id: string
+    existing_title: string
+    incoming_title: string
+    kind: 'exact' | 'likely'
+    similarity: number
+  }[]
+}
+
+export interface ImportResultDto {
+  inserted: number
+  updated: number
+  skipped: number
+  knowledge_points_added: number
+  duplicates: ImportPreviewDto['candidates']
+}
+
+export const importApi = {
+  preview: (content: string, format: 'json' | 'csv') =>
+    call<string>('import_preview', { content, format }).then((s) => JSON.parse(s) as ImportPreviewDto),
+  apply: (content: string, format: 'json' | 'csv', policy: 'skip' | 'merge' | 'replace') =>
+    call<string>('apply_import', { content, format, policy }).then((s) => JSON.parse(s) as ImportResultDto),
+}
+
 export const knowledgeApi = {
   list: () => call<string>('list_knowledge_points').then((s) => JSON.parse(s) as KnowledgePointDto[]),
   stats: () =>

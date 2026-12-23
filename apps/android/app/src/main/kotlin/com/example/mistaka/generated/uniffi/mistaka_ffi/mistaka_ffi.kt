@@ -739,6 +739,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_append_ocr_run(
     ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_apply_import(
+    ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_backup(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_context(
@@ -764,6 +766,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_export_csv(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_export_json(
+    ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_import_preview(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_judge_answer(
     ): Int
@@ -840,6 +844,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_append_ocr_run(`ptr`: Long,`runJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_apply_import(`ptr`: Long,`content`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_backup(`ptr`: Long,`target`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_context(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -865,6 +871,8 @@ internal object UniffiLib {
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_export_csv(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_export_json(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_import_preview(`ptr`: Long,`content`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_judge_answer(`ptr`: Long,`expected`: RustBuffer.ByValue,`actual`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1033,6 +1041,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_append_ocr_run() and 0xFFFF) != 16540) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_apply_import() and 0xFFFF) != 7624) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_backup() and 0xFFFF) != 19894) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1070,6 +1081,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_export_json() and 0xFFFF) != 11480) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_import_preview() and 0xFFFF) != 3554) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_judge_answer() and 0xFFFF) != 7060) {
@@ -1618,6 +1632,11 @@ public interface MistakaCoreInterface {
      */
     fun `appendOcrRun`(`runJson`: kotlin.String)
     
+    /**
+     * 应用导入：policy 取 skip / merge / replace。
+     */
+    fun `applyImport`(`content`: kotlin.String, `format`: kotlin.String, `policy`: kotlin.String): kotlin.String
+    
     fun `backup`(`target`: kotlin.String)
     
     fun `context`(): kotlin.String
@@ -1646,6 +1665,11 @@ public interface MistakaCoreInterface {
     fun `exportCsv`(): kotlin.String
     
     fun `exportJson`(): kotlin.String
+    
+    /**
+     * 导入预览：返回 ImportPreview JSON，不写库。
+     */
+    fun `importPreview`(`content`: kotlin.String, `format`: kotlin.String): kotlin.String
     
     /**
      * 客观判分建议：返回 AnswerVerdict JSON，UI 仍需用户确认。
@@ -1851,6 +1875,26 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
     
 
     
+    /**
+     * 应用导入：policy 取 skip / merge / replace。
+     */
+    @Throws(CoreException::class)override fun `applyImport`(`content`: kotlin.String, `format`: kotlin.String, `policy`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_apply_import(
+        it,
+        
+        FfiConverterString.lower(`content`),
+        FfiConverterString.lower(`format`),
+        FfiConverterString.lower(`policy`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(CoreException::class)override fun `backup`(`target`: kotlin.String)
         = 
     callWithHandle {
@@ -2034,6 +2078,25 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
     UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_export_json(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 导入预览：返回 ImportPreview JSON，不写库。
+     */
+    @Throws(CoreException::class)override fun `importPreview`(`content`: kotlin.String, `format`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_import_preview(
+        it,
+        
+        FfiConverterString.lower(`content`),
+        FfiConverterString.lower(`format`),_status)
 }
     }
     )

@@ -163,6 +163,33 @@ data class KnowledgePointStatJson(
 )
 
 @Serializable
+data class ImportPreviewJson(
+    val total: Int,
+    @SerialName("new_count") val newCount: Int,
+    @SerialName("duplicate_count") val duplicateCount: Int,
+    @SerialName("exact_count") val exactCount: Int,
+    @SerialName("likely_count") val likelyCount: Int,
+)
+
+@Serializable
+data class ImportResultJson(
+    val inserted: Int,
+    val updated: Int,
+    val skipped: Int,
+    @SerialName("knowledge_points_added") val knowledgePointsAdded: Int,
+)
+
+data class ImportSummary(
+    val total: Int,
+    val newCount: Int,
+    val duplicates: Int,
+    val inserted: Int,
+    val updated: Int,
+    val skipped: Int,
+    val knowledgePointsAdded: Int,
+)
+
+@Serializable
 data class TermInputJson(
     val name: String,
     @SerialName("start_date") val startDate: String,

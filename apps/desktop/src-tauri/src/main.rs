@@ -51,6 +51,8 @@ fn main() {
             mistaka_bridge_tauri::rerun_ocr,
             mistaka_bridge_tauri::export_data,
             mistaka_bridge_tauri::export_to,
+            mistaka_bridge_tauri::import_preview,
+            mistaka_bridge_tauri::apply_import,
             mistaka_bridge_tauri::read_attachment,
             mistaka_bridge_tauri::add_images,
             mistaka_bridge_tauri::backup_db,

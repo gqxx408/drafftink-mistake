@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
-import { api } from '../api/bridge'
+import { api, importApi } from '../api/bridge'
+import type { ImportPreviewDto, ImportResultDto } from '../api/bridge'
 import { useMistakeStore } from '../stores/mistake'
 import { useProfileStore } from '../stores/profile'
 import { useUiStore } from '../stores/ui'
@@ -19,6 +20,13 @@ const showTermForm = ref(false)
 const againSameDay = ref(true)
 const notify = ref(true)
 const fontSize = ref('m')
+const importFileInput = ref<HTMLInputElement | null>(null)
+const importFormat = ref<'json' | 'csv'>('json')
+const importContent = ref('')
+const importPolicy = ref<'skip' | 'merge' | 'replace'>('skip')
+const importPreview = ref<ImportPreviewDto | null>(null)
+const importResult = ref<ImportResultDto | null>(null)
+const importing = ref(false)
 
 const terms = computed(() => profile.context?.terms ?? [])
 const accounts = computed(() => profile.context?.accounts ?? [])
@@ -83,6 +91,37 @@ async function exportData(format: 'json' | 'csv') {
   })
   if (!path) return
   guard(() => api.exportTo(format, path), `已导出到 ${path}`)
+}
+
+async function onImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  importFormat.value = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'json'
+  importContent.value = await file.text()
+  importResult.value = null
+  try {
+    importPreview.value = await importApi.preview(importContent.value, importFormat.value)
+  } catch (e) {
+    ui.toast(e instanceof Error ? e.message : '导入预览失败', true)
+  }
+  input.value = ''
+}
+
+async function applyImport() {
+  if (!importContent.value) return
+  importing.value = true
+  try {
+    importResult.value = await importApi.apply(importContent.value, importFormat.value, importPolicy.value)
+    importPreview.value = null
+    importContent.value = ''
+    await Promise.all([mistakes.reloadAll(), profile.refresh()])
+    ui.toast(`导入完成：新增 ${importResult.value.inserted}，更新 ${importResult.value.updated}，跳过 ${importResult.value.skipped}`)
+  } catch (e) {
+    ui.toast(e instanceof Error ? e.message : '导入失败', true)
+  } finally {
+    importing.value = false
+  }
 }
 
 async function backup() {
@@ -163,6 +202,34 @@ async function backup() {
           <button class="btn btn-outline sm" @click="exportData('json')"><AppIcon name="i-download" size="sm" /> 导出 JSON</button>
           <button class="btn btn-outline sm" @click="exportData('csv')"><AppIcon name="i-download" size="sm" /> 导出 CSV</button>
           <button class="btn btn-outline sm" @click="backup"><AppIcon name="i-refresh" size="sm" /> 备份数据库</button>
+          <button class="btn btn-outline sm" @click="importFileInput?.click()"><AppIcon name="i-plus" size="sm" /> 导入 JSON / CSV</button>
+        </div>
+        <input ref="importFileInput" type="file" accept=".json,.csv,application/json,text/csv" hidden @change="onImportFile">
+
+        <div v-if="importPreview" class="import-panel">
+          <div class="d-label">导入预览 · {{ importFormat.toUpperCase() }}</div>
+          <div class="about-line"><span>总计 / 新增 / 重复</span><span>{{ importPreview.total }} / {{ importPreview.new_count }} / {{ importPreview.duplicate_count }}</span></div>
+          <div class="about-line"><span>精确重复 / 疑似重复</span><span>{{ importPreview.exact_count }} / {{ importPreview.likely_count }}</span></div>
+          <div v-for="(c, i) in importPreview.candidates.slice(0, 5)" :key="i" class="about-line">
+            <span>{{ c.kind === 'exact' ? '精确' : '疑似' }} · {{ c.existing_title }} ≈ {{ c.incoming_title }}</span>
+            <span>{{ Math.round(c.similarity * 100) }}%</span>
+          </div>
+          <div class="set-btn-row">
+            <select v-model="importPolicy" class="inp" style="width: 120px">
+              <option value="skip">跳过重复</option>
+              <option value="merge">合并空字段</option>
+              <option value="replace">替换重复</option>
+            </select>
+            <button class="btn btn-primary sm" :disabled="importing" @click="applyImport">
+              {{ importing ? '导入中…' : '确认导入' }}
+            </button>
+            <button class="btn btn-ghost sm" @click="importPreview = null; importContent = ''">取消</button>
+          </div>
+        </div>
+        <div v-if="importResult" class="import-panel">
+          <div class="d-label">导入完成</div>
+          <div class="about-line"><span>新增 / 更新 / 跳过</span><span>{{ importResult.inserted }} / {{ importResult.updated }} / {{ importResult.skipped }}</span></div>
+          <div class="about-line"><span>新增知识点</span><span>{{ importResult.knowledge_points_added }}</span></div>
         </div>
       </div>
 

@@ -438,3 +438,56 @@ fn knowledge_point_tree_migrates_tags_and_filters() {
     assert_eq!(core.list_knowledge_points().unwrap().len(), 2);
     assert!(core.get(created.id).unwrap().knowledge_point_ids.is_empty());
 }
+
+#[test]
+fn import_preview_and_dedupe_policies() {
+    let sb = Sandbox::new();
+    let core = sb.core();
+    let created = core.create(input(), vec![]).unwrap();
+
+    let snapshot = core.export_json().unwrap();
+    let doc: serde_json::Value = serde_json::from_str(&snapshot).unwrap();
+    assert_eq!(doc["schema_version"], 1);
+    assert!(doc["knowledge_points"].as_array().unwrap().len() >= 2);
+
+    let preview: serde_json::Value =
+        serde_json::from_str(&core.import_preview(&snapshot, "json").unwrap()).unwrap();
+    assert_eq!(preview["total"], 1);
+    assert_eq!(preview["exact_count"], 1);
+    assert_eq!(preview["new_count"], 0);
+
+    let skipped: serde_json::Value =
+        serde_json::from_str(&core.apply_import(&snapshot, "json", "skip").unwrap()).unwrap();
+    assert_eq!(skipped["skipped"], 1);
+    assert_eq!(skipped["inserted"], 0);
+
+    let mut changed: serde_json::Value = serde_json::from_str(&snapshot).unwrap();
+    changed["mistakes"][0]["analysis"] = serde_json::json!("导入补充解析");
+    changed["mistakes"][0]["tags"] = serde_json::json!(["代数", "新知识点"]);
+    let merged: serde_json::Value = serde_json::from_str(
+        &core
+            .apply_import(&changed.to_string(), "json", "merge")
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(merged["updated"], 1);
+    let loaded = core.get(created.id).unwrap();
+    assert_eq!(loaded.analysis, "移项错误"); // merge 只补空字段，不覆盖已有内容
+    assert!(loaded.tags.contains(&"新知识点".to_string()));
+    assert!(loaded.tags.contains(&"一元一次方程".to_string()));
+
+    let replaced: serde_json::Value = serde_json::from_str(
+        &core
+            .apply_import(&changed.to_string(), "json", "replace")
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(replaced["updated"], 1);
+    assert_eq!(core.get(created.id).unwrap().analysis, "导入补充解析");
+
+    let csv = "\u{feff}subject,title,stem,my_answer,correct_answer,analysis,error_kind,difficulty,tags\n数学,\"=新题\",\"x^2=9\",,,\"\",计算错误,4,方程|代数\n";
+    let added: serde_json::Value =
+        serde_json::from_str(&core.apply_import(csv, "csv", "skip").unwrap()).unwrap();
+    assert_eq!(added["inserted"], 1);
+    assert_eq!(core.list(&MistakeFilter::default()).unwrap().len(), 2);
+}

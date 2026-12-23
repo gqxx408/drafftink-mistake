@@ -344,6 +344,27 @@ pub async fn knowledge_point_stats(state: State<'_, AppState>) -> Result<String>
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub async fn import_preview(
+    state: State<'_, AppState>,
+    content: String,
+    format: String,
+) -> Result<String> {
+    let core = state.core.clone();
+    run(move || core.import_preview(&content, &format)).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn apply_import(
+    state: State<'_, AppState>,
+    content: String,
+    format: String,
+    policy: String,
+) -> Result<String> {
+    let core = state.core.clone();
+    run(move || core.apply_import(&content, &format, &policy)).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub fn judge_answer(expected: String, actual: String) -> Result<String> {
     serde_json::to_string(&mistaka_core::judge_answer(
         &expected,

@@ -1,5 +1,7 @@
 package com.example.mistaka.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,11 +39,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mistaka.AppSettings
 import com.example.mistaka.AppViewModel
+import com.example.mistaka.ImportSummary
 import com.example.mistaka.TermInputJson
 
 @Composable
@@ -50,6 +54,18 @@ fun MeScreen(vm: AppViewModel) {
     val context by vm.context.collectAsState()
     val stats by vm.stats.collectAsState()
     val settings by vm.settings.collectAsState()
+    val importSummary by vm.importSummary.collectAsState()
+    val appContext = LocalContext.current
+    val pickImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val name = appContext.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cur -> if (cur.moveToFirst()) cur.getString(0) else "" } ?: ""
+        val format = if (name.lowercase().endsWith(".csv")) "csv" else "json"
+        runCatching {
+            val content = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            vm.importData(content, format, "merge")
+        }.onFailure { /* 读取失败由核心提示 */ }
+    }
     var showTermDialog by remember { mutableStateOf(false) }
     var showAccountDialog by remember { mutableStateOf(false) }
 
@@ -183,10 +199,23 @@ fun MeScreen(vm: AppViewModel) {
             Column {
                 SettingRow("↧", "导出备份", "mistaka.db · 写入应用私有 exports 目录",
                     onClick = { vm.backup() }, trailing = { Text("›", color = c.text3, fontSize = 18.sp) })
-                SettingRow("↥", "恢复数据", "选择此前导出的 .db 备份文件",
-                    onClick = { vm.exportJson() }, trailing = { Text("›", color = c.text3, fontSize = 18.sp) })
+                SettingRow("↥", "导入 JSON / CSV", "自动去重并合并重复错题",
+                    onClick = { pickImport.launch(arrayOf("application/json", "text/csv", "text/plain")) },
+                    trailing = { Text("›", color = c.text3, fontSize = 18.sp) })
                 SettingRow("◈", "网络权限", "AndroidManifest 未声明 INTERNET",
                     trailing = { SoftChip("未申请", "mastered") })
+            }
+        }
+
+        if (importSummary != null) {
+            val s = importSummary!!
+            SectionTitle("最近导入", "重复检测由 Rust core 完成")
+            AppCard {
+                Column(modifier = Modifier.padding(15.dp, 16.dp)) {
+                    AboutLine("总计 / 新增 / 重复", "${s.total} / ${s.newCount} / ${s.duplicates}")
+                    AboutLine("新增 / 更新 / 跳过", "${s.inserted} / ${s.updated} / ${s.skipped}")
+                    AboutLine("新增知识点", "${s.knowledgePointsAdded}")
+                }
             }
         }
 

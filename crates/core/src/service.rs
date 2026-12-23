@@ -17,12 +17,32 @@ use crate::{
     srs, stats,
 };
 
+use crate::import::{parse_csv, parse_json_snapshot};
+
 pub struct AppCore {
     repo: Arc<dyn MistakeRepo>,
     accounts: Arc<dyn AccountRepo>,
     store: Arc<dyn AttachmentStore>,
     clock: Arc<dyn Clock>,
     ocr_runs: Arc<dyn OcrRunRepo>,
+}
+
+fn parse_import(content: &str, format: &str) -> Result<Vec<crate::model::MistakeInput>> {
+    match format {
+        "json" => parse_json_snapshot(content),
+        "csv" => parse_csv(content),
+        other => Err(AppError::Validation(format!("不支持的导入格式: {other}"))),
+    }
+}
+
+fn merge_unique<T: Clone + PartialEq>(a: &[T], b: &[T]) -> Vec<T> {
+    let mut out = a.to_vec();
+    for x in b {
+        if !out.contains(x) {
+            out.push(x.clone());
+        }
+    }
+    out
 }
 
 impl AppCore {
@@ -395,11 +415,191 @@ impl AppCore {
     }
 
     pub fn export_json(&self) -> Result<String> {
-        export::to_json(&self.repo.export_all()?, &self.ocr_runs.export_all()?)
+        export::to_json(
+            &self.repo.export_all()?,
+            &self.ocr_runs.export_all()?,
+            &self.repo.list_knowledge_points()?,
+        )
     }
 
     pub fn export_csv(&self) -> Result<String> {
         Ok(export::to_csv(&self.repo.export_all()?))
+    }
+
+    /// 解析导入内容并返回重复候选，不写库。
+    pub fn import_preview(&self, content: &str, format: &str) -> Result<String> {
+        let incoming = parse_import(content, format)?;
+        let existing = self.repo.export_all()?;
+        serde_json::to_string(&crate::import::build_preview(&existing, &incoming))
+            .map_err(|e| AppError::Io(format!("导入预览序列化失败: {e}")))
+    }
+
+    /// 应用导入：按 skip / merge / replace 处理重复，并保留知识点树关联。
+    pub fn apply_import(&self, content: &str, format: &str, policy: &str) -> Result<String> {
+        let policy = match policy {
+            "skip" => crate::import::ImportPolicy::Skip,
+            "merge" => crate::import::ImportPolicy::Merge,
+            "replace" => crate::import::ImportPolicy::Replace,
+            other => return Err(AppError::Validation(format!("未知冲突策略: {other}"))),
+        };
+        let incoming = parse_import(content, format)?;
+        let existing = self.repo.export_all()?;
+        let points_before = self.repo.list_knowledge_points()?.len();
+        let point_map = self.import_knowledge_points(content)?;
+        let points_after = self.repo.list_knowledge_points()?.len();
+        let preview = crate::import::build_preview(&existing, &incoming);
+        let mut result = crate::import::ImportResult {
+            duplicates: preview.candidates.clone(),
+            knowledge_points_added: (points_after - points_before) as u32,
+            ..Default::default()
+        };
+
+        let mut current = self.repo.export_all()?;
+        for mut item in incoming {
+            item.knowledge_point_ids = item
+                .knowledge_point_ids
+                .iter()
+                .filter_map(|id| point_map.get(id).copied())
+                .collect();
+            let dup = current
+                .iter()
+                .enumerate()
+                .filter_map(|(i, old)| {
+                    crate::import::duplicate_kind(old, &item).map(|(kind, sim)| (i, kind, sim))
+                })
+                .max_by(|a, b| {
+                    (a.1 == crate::import::DuplicateKind::Exact)
+                        .cmp(&(b.1 == crate::import::DuplicateKind::Exact))
+                        .then_with(|| a.2.total_cmp(&b.2))
+                });
+            if let Some((idx, _, _)) = dup {
+                match policy {
+                    crate::import::ImportPolicy::Skip => result.skipped += 1,
+                    crate::import::ImportPolicy::Merge => {
+                        let old = &current[idx];
+                        let mut merged = crate::model::MistakeInput {
+                            subject: old.subject,
+                            title: old.title.clone(),
+                            stem: old.stem.clone(),
+                            my_answer: if old.my_answer.is_empty() {
+                                item.my_answer.clone()
+                            } else {
+                                old.my_answer.clone()
+                            },
+                            correct_answer: if old.correct_answer.is_empty() {
+                                item.correct_answer.clone()
+                            } else {
+                                old.correct_answer.clone()
+                            },
+                            analysis: if old.analysis.is_empty() {
+                                item.analysis.clone()
+                            } else {
+                                old.analysis.clone()
+                            },
+                            error_kind: old.error_kind,
+                            difficulty: old.difficulty,
+                            tags: merge_unique(&old.tags, &item.tags),
+                            knowledge_point_ids: merge_unique(
+                                &old.knowledge_point_ids,
+                                &item.knowledge_point_ids,
+                            ),
+                        };
+                        if old.error_kind == crate::model::ErrorKind::Unknown {
+                            merged.error_kind = item.error_kind;
+                        }
+                        if item.difficulty > old.difficulty {
+                            merged.difficulty = item.difficulty;
+                        }
+                        self.update(old.id, merged)?;
+                        current = self.repo.export_all()?;
+                        result.updated += 1;
+                    }
+                    crate::import::ImportPolicy::Replace => {
+                        let old = current[idx].clone();
+                        self.update(old.id, item)?;
+                        current = self.repo.export_all()?;
+                        result.updated += 1;
+                    }
+                }
+            } else {
+                let created = self.create(item, vec![])?;
+                current.push(created);
+                result.inserted += 1;
+            }
+        }
+        serde_json::to_string(&result).map_err(|e| AppError::Io(format!("导入结果序列化失败: {e}")))
+    }
+
+    /// 按名称/父节点把快照中的知识点映射到当前作用域；已存在则复用。
+    fn import_knowledge_points(
+        &self,
+        content: &str,
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>> {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(content) else {
+            return Ok(std::collections::HashMap::new());
+        };
+        let Some(points) = value.get("knowledge_points").and_then(|v| v.as_array()) else {
+            return Ok(std::collections::HashMap::new());
+        };
+        let mut map = std::collections::HashMap::new();
+        let mut pending: Vec<(Uuid, String, Option<Uuid>, i32)> = Vec::new();
+        for p in points {
+            let Some(id) = p
+                .get("id")
+                .and_then(|v| v.as_str())
+                .and_then(|s| Uuid::parse_str(s).ok())
+            else {
+                continue;
+            };
+            let Some(name) = p.get("name").and_then(|v| v.as_str()).map(str::to_string) else {
+                continue;
+            };
+            let parent_id = p
+                .get("parent_id")
+                .and_then(|v| v.as_str())
+                .and_then(|s| Uuid::parse_str(s).ok());
+            let sort_order = p.get("sort_order").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            pending.push((id, name, parent_id, sort_order));
+        }
+        let mut existing = self.repo.list_knowledge_points()?;
+        for _ in 0..pending.len() {
+            let mut progressed = false;
+            let mut next = Vec::new();
+            for (old_id, name, old_parent, sort_order) in pending {
+                let parent_id = match old_parent {
+                    None => None,
+                    Some(pid) => match map.get(&pid) {
+                        Some(mapped) => Some(*mapped),
+                        None => {
+                            next.push((old_id, name, old_parent, sort_order));
+                            continue;
+                        }
+                    },
+                };
+                if let Some(found) = existing
+                    .iter()
+                    .find(|p| p.name == name && p.parent_id == parent_id)
+                {
+                    map.insert(old_id, found.id);
+                } else {
+                    let created =
+                        self.repo
+                            .create_knowledge_point(&crate::model::KnowledgePointInput {
+                                name: name.clone(),
+                                parent_id,
+                                sort_order,
+                            })?;
+                    map.insert(old_id, created.id);
+                    existing.push(created);
+                }
+                progressed = true;
+            }
+            pending = next;
+            if !progressed {
+                break;
+            }
+        }
+        Ok(map)
     }
 
     fn save_images(&self, images: &[PendingImage]) -> Result<Vec<Attachment>> {

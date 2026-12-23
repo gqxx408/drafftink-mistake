@@ -82,6 +82,15 @@
 - 预览时把公式里的录入占位符 `□` 转换为 `\square`，避免 KaTeX 对 Unicode 字符的警告；复习卡、错题详情和草稿预览均启用该转换。
 - 验证：`npm run build`、`cargo fmt --all -- --check`、`cargo test --release --workspace`（27 passed）通过。
 
+## M3 导入与去重
+
+- 导出 JSON 快照升级为 `schema_version: 1`，包含 `mistakes`、`ocr_runs`、`knowledge_points`；旧版无版本号快照按 v1 兼容读取。
+- core 新增 `import` 模块：标题+题干归一化（数学片段走 `norm_latex`）、字符二元组 Jaccard 相似度、精确/疑似重复判定；支持 JSON/CSV 解析与 `skip` / `merge` / `replace` 冲突策略。
+- 导入应用按名称/父节点映射知识点到当前账号学期，复用已有节点；`merge` 只补空字段并合并标签/知识点，`replace` 用导入内容覆盖。
+- 桌面设置页支持选择 JSON/CSV → 预览重复候选 → 选择策略 → 应用；Android 设置页提供导入入口并展示最近导入摘要（默认 merge），同时修复原"恢复数据"误调 `exportJson()` 的问题。
+- 验证：core 去重与 CSV 解析单测、SQLite 导入集成测试（预览/跳过/合并/替换/新增）通过；release 全量验证通过。
+- 边界：JSON/CSV 导入恢复错题与知识点树，不恢复图片字节、复习日志与 OCR 运行记录；完整数据库级恢复仍需另行实现。
+
 ## M2 知识点树
 
 - schema 迁移 `005_knowledge_points.sql`：`knowledge_points` 按账号/学期隔离,`parent_id` 级联删除；`mistake_knowledge_points` 关联错题；旧平铺 tag 自动迁移为根知识点并关联原错题。

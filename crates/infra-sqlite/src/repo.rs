@@ -248,7 +248,7 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         drop(stmt);
         sync_tag_points(&tx, &mid, &scope)?;
         let mut stmt = tx
-            .prepare("INSERT INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
+            .prepare("INSERT OR IGNORE INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
             .map_err(db_err)?;
         for pid in &m.knowledge_point_ids {
             stmt.execute(params![mid, pid.to_string()])
@@ -421,7 +421,7 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         .map_err(db_err)?;
         sync_tag_points(&tx, &mid, &scope)?;
         let mut stmt = tx
-            .prepare("INSERT INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
+            .prepare("INSERT OR IGNORE INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
             .map_err(db_err)?;
         for pid in &m.knowledge_point_ids {
             stmt.execute(params![mid, pid.to_string()])
@@ -893,7 +893,7 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         )
         .map_err(db_err)?;
         let mut stmt = tx
-            .prepare("INSERT INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
+            .prepare("INSERT OR IGNORE INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
             .map_err(db_err)?;
         for pid in point_ids {
             stmt.execute(params![mid, pid.to_string()])

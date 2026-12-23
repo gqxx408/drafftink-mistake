@@ -109,6 +109,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val knowledgePoints: StateFlow<List<KnowledgePointJson>> = _knowledgePoints.asStateFlow()
     private val _knowledgeStats = MutableStateFlow<List<KnowledgePointStatJson>>(emptyList())
     val knowledgeStats: StateFlow<List<KnowledgePointStatJson>> = _knowledgeStats.asStateFlow()
+    private val _importSummary = MutableStateFlow<ImportSummary?>(null)
+    val importSummary: StateFlow<ImportSummary?> = _importSummary.asStateFlow()
 
     private val _selectedIndex = MutableStateFlow(0)
     val selectedIndex: StateFlow<Int> = _selectedIndex.asStateFlow()
@@ -342,6 +344,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .onSuccess { reloadKnowledge() }
             .onFailure { notifyError(it, "添加知识点失败") }
     }
+
+    fun importData(content: String, format: String, policy: String = "merge") =
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            runCatching {
+                val preview = json.decodeFromString<ImportPreviewJson>(core.importPreview(content, format))
+                val result = json.decodeFromString<ImportResultJson>(core.applyImport(content, format, policy))
+                _importSummary.value = ImportSummary(
+                    total = preview.total,
+                    newCount = preview.newCount,
+                    duplicates = preview.duplicateCount,
+                    inserted = result.inserted,
+                    updated = result.updated,
+                    skipped = result.skipped,
+                    knowledgePointsAdded = result.knowledgePointsAdded,
+                )
+                reloadKnowledge()
+                refreshAllUnsafe()
+                _message.value = "导入完成：新增 ${result.inserted}，更新 ${result.updated}，跳过 ${result.skipped}"
+            }.onFailure { notifyError(it, "导入失败") }
+            _busy.value = false
+        }
 
     fun deleteKnowledgePoint(id: String) = viewModelScope.launch(Dispatchers.IO) {
         runCatching { core.deleteKnowledgePoint(id) }

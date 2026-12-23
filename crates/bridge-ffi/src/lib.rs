@@ -293,6 +293,21 @@ impl MistakaCore {
             .map_err(|e| CoreError::Validation(e.to_string()))
     }
 
+    /// 导入预览：返回 ImportPreview JSON，不写库。
+    pub fn import_preview(&self, content: String, format: String) -> Result<String, CoreError> {
+        Ok(self.inner.import_preview(&content, &format)?)
+    }
+
+    /// 应用导入：policy 取 skip / merge / replace。
+    pub fn apply_import(
+        &self,
+        content: String,
+        format: String,
+        policy: String,
+    ) -> Result<String, CoreError> {
+        Ok(self.inner.apply_import(&content, &format, &policy)?)
+    }
+
     /// 客观判分建议：返回 AnswerVerdict JSON，UI 仍需用户确认。
     pub fn judge_answer(&self, expected: String, actual: String) -> Result<String, CoreError> {
         Ok(self.inner.judge_answer(&expected, &actual)?)
