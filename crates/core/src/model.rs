@@ -304,7 +304,7 @@ pub struct StatsRange {
     pub to: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CountItem {
     pub key: String,
     pub label: String,
@@ -320,7 +320,7 @@ pub struct TagStat {
     pub rate: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MasteryPoint {
     /// 周起始日，UTC RFC3339。
     pub week: String,
@@ -401,6 +401,26 @@ pub struct MistakeDetail {
     pub mistake: Mistake,
     pub state: ReviewState,
     pub history: Vec<ReviewLog>,
+}
+
+/// 纯个人学期报告：不包含班级对比、百分位或任何跨用户数据。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PersonalReport {
+    pub account_name: String,
+    pub term_name: String,
+    pub generated_at: DateTime<Utc>,
+    pub total_mistakes: u64,
+    pub new_mistakes: u64,
+    pub mastered: u64,
+    pub due_today: u64,
+    pub review_count: u64,
+    pub correct_count: u64,
+    pub accuracy: f64,
+    pub by_subject: Vec<CountItem>,
+    pub by_error_kind: Vec<CountItem>,
+    pub weak_knowledge_points: Vec<KnowledgePointStat>,
+    pub weekly: Vec<MasteryPoint>,
+    pub suggestions: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

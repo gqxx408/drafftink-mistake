@@ -111,6 +111,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val knowledgeStats: StateFlow<List<KnowledgePointStatJson>> = _knowledgeStats.asStateFlow()
     private val _importSummary = MutableStateFlow<ImportSummary?>(null)
     val importSummary: StateFlow<ImportSummary?> = _importSummary.asStateFlow()
+    private val _personalReport = MutableStateFlow<PersonalReportJson?>(null)
+    val personalReport: StateFlow<PersonalReportJson?> = _personalReport.asStateFlow()
 
     private val _selectedIndex = MutableStateFlow(0)
     val selectedIndex: StateFlow<Int> = _selectedIndex.asStateFlow()
@@ -321,6 +323,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadBriefsUnsafe()
         loadStatsUnsafe(_statsDays.value, ctx)
         loadKnowledgeUnsafe()
+        loadPersonalReportUnsafe()
+    }
+
+    private fun loadPersonalReportUnsafe() {
+        runCatching {
+            _personalReport.value = json.decodeFromString<PersonalReportJson>(core.personalReport())
+        }.onFailure { _personalReport.value = null }
     }
 
     private fun loadKnowledgeUnsafe() {

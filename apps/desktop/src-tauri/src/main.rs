@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod report_pdf;
+
 use mistaka_bridge_tauri::AppState;
 use tauri::Manager;
 
@@ -53,6 +55,8 @@ fn main() {
             mistaka_bridge_tauri::export_to,
             mistaka_bridge_tauri::import_preview,
             mistaka_bridge_tauri::apply_import,
+            mistaka_bridge_tauri::personal_report,
+            report_pdf::export_report_pdf,
             mistaka_bridge_tauri::read_attachment,
             mistaka_bridge_tauri::add_images,
             mistaka_bridge_tauri::backup_db,

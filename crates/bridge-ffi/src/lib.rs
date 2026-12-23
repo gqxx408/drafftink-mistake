@@ -308,6 +308,12 @@ impl MistakaCore {
         Ok(self.inner.apply_import(&content, &format, &policy)?)
     }
 
+    /// 纯个人学期报告 JSON：只统计当前账号+学期，不含班级对比。
+    pub fn personal_report(&self) -> Result<String, CoreError> {
+        serde_json::to_string(&self.inner.personal_report()?)
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    }
+
     /// 客观判分建议：返回 AnswerVerdict JSON，UI 仍需用户确认。
     pub fn judge_answer(&self, expected: String, actual: String) -> Result<String, CoreError> {
         Ok(self.inner.judge_answer(&expected, &actual)?)

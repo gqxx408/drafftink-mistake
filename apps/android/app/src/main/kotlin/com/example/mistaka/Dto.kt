@@ -179,6 +179,32 @@ data class ImportResultJson(
     @SerialName("knowledge_points_added") val knowledgePointsAdded: Int,
 )
 
+@Serializable
+data class CountItemJson(
+    val key: String,
+    val label: String,
+    val count: Long,
+)
+
+@Serializable
+data class PersonalReportJson(
+    @SerialName("account_name") val accountName: String,
+    @SerialName("term_name") val termName: String,
+    @SerialName("generated_at") val generatedAt: String,
+    @SerialName("total_mistakes") val totalMistakes: Long,
+    @SerialName("new_mistakes") val newMistakes: Long,
+    val mastered: Long,
+    @SerialName("due_today") val dueToday: Long,
+    @SerialName("review_count") val reviewCount: Long,
+    @SerialName("correct_count") val correctCount: Long,
+    val accuracy: Double,
+    @SerialName("by_subject") val bySubject: List<CountItemJson> = emptyList(),
+    @SerialName("by_error_kind") val byErrorKind: List<CountItemJson> = emptyList(),
+    @SerialName("weak_knowledge_points") val weakKnowledgePoints: List<KnowledgePointStatJson> = emptyList(),
+    val weekly: List<MasteryPointJson> = emptyList(),
+    val suggestions: List<String> = emptyList(),
+)
+
 data class ImportSummary(
     val total: Int,
     val newCount: Int,

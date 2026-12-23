@@ -44,7 +44,7 @@
 - 手写体高精度识别（只做尽力而为 + 降级提示）
 - 整页多题自动切分成多道错题（MVP 一次识别 = 一道题）
 - 云端 OCR / 云端公式识别（与 §11 权限模型冲突，列为后续单独评审）
-- 批量扫描导入、教师端全班错题收集
+- 批量扫描导入、多人协作与共享收集
 
 ---
 
@@ -264,7 +264,7 @@ CREATE INDEX idx_ocr_runs_attachment ON ocr_runs(attachment_id, created_at);
 设计要点：
 - `mistakes` 主表**不加** `ocr_text` 列。OCR 文本通过 `attachments → ocr_runs` 关联，避免污染领域模型；未来若删掉 OCR 功能，删表即可，主流程零改动。
 - 删除错题时 `attachments` 级联删除，再级联清掉 `ocr_runs`；`blobs/` 中的原图文件由 infra 在同一事务提交后异步清理。
-- `raw_text` 可能含姓名、班级、学号，日志中禁止打印（§11）。
+- `raw_text` 可能含姓名、学号等个人信息，日志中禁止打印（§11）。
 - 备份/导出沿用 v0.1 §11：`export_json()` 需包含 `ocr_runs`，否则恢复后无法重跑识别。
 
 ---
@@ -501,7 +501,7 @@ impl MistakaCore {
 | 相机 | Android 新增 `CAMERA`（仅拍照时） | 相册走 Photo Picker，不申请读存储权限 |
 | 训练数据 | PC 随包分发 `chi_sim` / `eng` | 运行时不下载；缺文件返回 `OcrModelNotPacked` |
 | 图片路径 | 只由宿主注入 `data_dir` + DB `rel_path` | 不接受前端/Kotlin 传绝对路径（v0.1 §9.5 第 3 条） |
-| 日志 | 只打 `run_id / engine / confidence / 耗时 / error code` | **禁止打印 `raw_text`**（可能含姓名、班级、学号） |
+| 日志 | 只打 `run_id / engine / confidence / 耗时 / error code` | **禁止打印 `raw_text`**（可能含姓名、学号等个人信息） |
 | 导出 | `export_json()` / 备份 zip 需包含 `ocr_runs` + `blobs/` | 否则恢复后不能重跑识别 |
 | 删除 | 删错题级联删 `ocr_runs` 与原图文件 | 不留孤儿数据 |
 | 云端公式识别 | 未开启 | 开启需单独评审（§8.3） |
@@ -555,7 +555,7 @@ impl MistakaCore {
 | OCR 结果绕过校对直接写库 | 脏数据且无法追溯 | §3 硬性规则 + §9 门禁 + 代码路径审查 |
 | 双向 FFI 回调复杂度 | 崩溃、重入、泄漏 | §0 已规避，OCR 不跨 FFI 反向调用 |
 | EXIF 未旋正 | block 坐标错乱、行序颠倒 | 预处理统一旋正；golden 图集含旋转样张 |
-| `raw_text` 进入日志 | 泄露同学姓名/班级 | 日志白名单 + code review |
+| `raw_text` 进入日志 | 泄露姓名/学号等个人信息 | 日志白名单 + code review |
 | 手写体/低光准确率低 | 体验落差 | 明确的低置信降级与「重拍/手动」引导，不假装识别成功 |
 
 ---

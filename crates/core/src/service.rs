@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use chrono::Utc;
 use uuid::Uuid;
 
 use crate::{
@@ -9,8 +10,8 @@ use crate::{
     export,
     model::{
         Account, AccountContext, Attachment, Grade, KnowledgePoint, KnowledgePointInput,
-        KnowledgePointStat, Mistake, MistakeFilter, MistakeInput, PendingImage, ReviewLog,
-        ReviewState, StatsDto, StatsRange, Term, TermInput,
+        KnowledgePointStat, Mistake, MistakeFilter, MistakeInput, PendingImage, PersonalReport,
+        ReviewLog, ReviewState, StatsDto, StatsRange, Term, TermInput,
     },
     ocr::{self, OcrRun},
     ports::{AccountRepo, AttachmentStore, Clock, MistakeRepo, OcrRunRepo},
@@ -392,6 +393,55 @@ impl AppCore {
         let raw = self.repo.stats_raw(range.from, range.to)?;
         let due_today = self.repo.count_due_before(now)?;
         Ok(stats::aggregate(raw, due_today))
+    }
+
+    /// 纯个人学期报告：只统计当前账号+学期自己的数据，不引入班级或跨用户比较。
+    pub fn personal_report(&self) -> Result<PersonalReport> {
+        let now = self.clock.now();
+        let ctx = self.current_context()?;
+        let start =
+            chrono::DateTime::parse_from_rfc3339(&format!("{}T00:00:00Z", ctx.term.start_date))
+                .map(|d| d.with_timezone(&Utc))
+                .unwrap_or(now - chrono::Duration::days(365));
+        let end = chrono::DateTime::parse_from_rfc3339(&format!("{}T23:59:59Z", ctx.term.end_date))
+            .map(|d| d.with_timezone(&Utc))
+            .unwrap_or(now);
+        let dto = self.stats_at(
+            StatsRange {
+                from: start,
+                to: end,
+            },
+            now,
+        )?;
+        let mistakes = self.repo.export_all()?;
+        let mut new_mistakes = 0;
+        for m in &mistakes {
+            if let Some(state) = self.repo.get_state(m.id)? {
+                if state.phase == crate::model::Phase::New {
+                    new_mistakes += 1;
+                }
+            }
+        }
+        let weak_knowledge_points = self
+            .repo
+            .knowledge_point_stats()?
+            .into_iter()
+            .filter(|s| s.count > 0)
+            .take(10)
+            .collect();
+        Ok(crate::report::build(crate::report::PersonalReportInput {
+            account_name: ctx.account.display_name,
+            term_name: ctx.term.name,
+            generated_at: now,
+            total_mistakes: dto.total,
+            new_mistakes,
+            mastered: dto.mastered,
+            due_today: dto.due_today,
+            by_subject: dto.by_subject,
+            by_error_kind: dto.by_error_kind,
+            weak_knowledge_points,
+            weekly: dto.mastery_series,
+        }))
     }
 
     // ---- OCR：平台只给数据，解析口径在 core ----

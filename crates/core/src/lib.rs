@@ -7,6 +7,7 @@ pub mod import;
 pub mod model;
 pub mod ocr;
 pub mod ports;
+pub mod report;
 pub mod service;
 pub mod srs;
 pub mod stats;
@@ -16,4 +17,5 @@ pub use drafftink_contracts::{
     infer_answer_kind, judge_answer, AnswerKind, AnswerVerdict, GradeSource,
 };
 pub use error::{AppError, Result};
+pub use model::PersonalReport;
 pub use service::AppCore;

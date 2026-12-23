@@ -67,6 +67,30 @@ export interface Mistake {
   updated_at: string
 }
 
+export interface PersonalReportDto {
+  account_name: string
+  term_name: string
+  generated_at: string
+  total_mistakes: number
+  new_mistakes: number
+  mastered: number
+  due_today: number
+  review_count: number
+  correct_count: number
+  accuracy: number
+  by_subject: CountItemDto[]
+  by_error_kind: CountItemDto[]
+  weak_knowledge_points: KnowledgePointStatDto[]
+  weekly: MasteryPoint[]
+  suggestions: string[]
+}
+
+export interface CountItemDto {
+  key: string
+  label: string
+  count: number
+}
+
 export interface KnowledgePointDto {
   id: string
   name: string

@@ -82,6 +82,13 @@
 - 预览时把公式里的录入占位符 `□` 转换为 `\square`，避免 KaTeX 对 Unicode 字符的警告；复习卡、错题详情和草稿预览均启用该转换。
 - 验证：`npm run build`、`cargo fmt --all -- --check`、`cargo test --release --workspace`（27 passed）通过。
 
+## M4 纯个人学期报告与 PDF
+
+- 产品定位明确为**纯个人本地版**:报告只统计当前账号+学期自己的数据,不含班级对比、百分位、教师端或跨用户排名。
+- core 新增 `report.rs` 与 `PersonalReport` DTO:总览、学科/错因分布、薄弱知识点 Top 10、每周趋势、个人复习建议。
+- 桌面通过原生保存对话框选择路径,由 `printpdf` 在 Tauri 主进程生成中文 PDF(自动查找系统 CJK 字体,可用 `MISTAKA_PDF_FONT` 覆盖);Android 统计页展示个人学期报告摘要。
+- 验证:个人报告单测、中文 PDF 生成测试(设置 `MISTAKA_PDF_FONT` 时实际落盘)、release 全量验证通过。
+
 ## M3 导入与去重
 
 - 导出 JSON 快照升级为 `schema_version: 1`，包含 `mistakes`、`ocr_runs`、`knowledge_points`；旧版无版本号快照按 v1 兼容读取。

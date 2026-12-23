@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
-import { api, importApi } from '../api/bridge'
+import { api, importApi, reportApi } from '../api/bridge'
 import type { ImportPreviewDto, ImportResultDto } from '../api/bridge'
 import { useMistakeStore } from '../stores/mistake'
 import { useProfileStore } from '../stores/profile'
@@ -124,6 +124,15 @@ async function applyImport() {
   }
 }
 
+async function exportReportPdf() {
+  const path = await save({
+    defaultPath: `mistaka-report-${new Date().toISOString().slice(0, 10)}.pdf`,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  })
+  if (!path) return
+  guard(() => reportApi.exportPdf(path), `个人学期报告已导出到 ${path}`)
+}
+
 async function backup() {
   const path = await save({
     defaultPath: `mistaka-backup-${new Date().toISOString().slice(0, 10)}.db`,
@@ -203,6 +212,7 @@ async function backup() {
           <button class="btn btn-outline sm" @click="exportData('csv')"><AppIcon name="i-download" size="sm" /> 导出 CSV</button>
           <button class="btn btn-outline sm" @click="backup"><AppIcon name="i-refresh" size="sm" /> 备份数据库</button>
           <button class="btn btn-outline sm" @click="importFileInput?.click()"><AppIcon name="i-plus" size="sm" /> 导入 JSON / CSV</button>
+          <button class="btn btn-outline sm" @click="exportReportPdf"><AppIcon name="i-printer" size="sm" /> 导出个人报告 PDF</button>
         </div>
         <input ref="importFileInput" type="file" accept=".json,.csv,application/json,text/csv" hidden @change="onImportFile">
 

@@ -785,6 +785,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_parse_ocr_draft(
     ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_personal_report(
+    ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_read_attachment(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_remove_attachment(
@@ -889,6 +891,8 @@ internal object UniffiLib {
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_mistakes(`ptr`: Long,`filterJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_parse_ocr_draft(`ptr`: Long,`payloadJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_personal_report(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_read_attachment(`ptr`: Long,`relPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1108,6 +1112,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_parse_ocr_draft() and 0xFFFF) != 34636) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_personal_report() and 0xFFFF) != 34141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_read_attachment() and 0xFFFF) != 4214) {
@@ -1699,6 +1706,11 @@ public interface MistakaCoreInterface {
      */
     fun `parseOcrDraft`(`payloadJson`: kotlin.String): kotlin.String
     
+    /**
+     * 纯个人学期报告 JSON：只统计当前账号+学期，不含班级对比。
+     */
+    fun `personalReport`(): kotlin.String
+    
     fun `readAttachment`(`relPath`: kotlin.String): kotlin.ByteArray
     
     fun `removeAttachment`(`id`: kotlin.String, `attachmentId`: kotlin.String): MistakeRecord
@@ -2228,6 +2240,23 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
         it,
         
         FfiConverterString.lower(`payloadJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 纯个人学期报告 JSON：只统计当前账号+学期，不含班级对比。
+     */
+    @Throws(CoreException::class)override fun `personalReport`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_personal_report(
+        it,
+        _status)
 }
     }
     )

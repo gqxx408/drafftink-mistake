@@ -13,6 +13,13 @@ tauri = { version = "2.12.7", features = [] }
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-notification = "2.8.1"
 mistaka-bridge-tauri = { path = "../../../crates/bridge-tauri" }
+mistaka-core = { workspace = true }
+# 个人学期报告 PDF 导出：纯 Rust 生成，无网络依赖。
+printpdf = { version = "0.7", default-features = false }
+
+[dev-dependencies]
+chrono.workspace = true
+uuid.workspace = true
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

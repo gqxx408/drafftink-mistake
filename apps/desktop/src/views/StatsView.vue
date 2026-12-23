@@ -3,9 +3,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import { useMistakeStore } from '../stores/mistake'
 import { useUiStore } from '../stores/ui'
-import { knowledgeApi } from '../api/bridge'
+import { knowledgeApi, reportApi } from '../api/bridge'
 import { subjectColor } from '../types'
-import type { KnowledgePointStatDto, MasteryPoint } from '../types'
+import type { KnowledgePointStatDto, MasteryPoint, PersonalReportDto } from '../types'
 
 const store = useMistakeStore()
 const ui = useUiStore()
@@ -13,6 +13,7 @@ const ranges = ['近 7 天', '近 30 天', '近 90 天']
 const range = ref(2)
 const days = [7, 30, 90]
 const weakPoints = ref<KnowledgePointStatDto[]>([])
+const personalReport = ref<PersonalReportDto | null>(null)
 
 const totalReviews = computed(() =>
   store.stats?.mastery_series.reduce((n, p) => n + p.reviews, 0) ?? 0)
@@ -78,6 +79,7 @@ async function refresh() {
 }
 async function refreshKnowledge() {
   try { weakPoints.value = (await knowledgeApi.stats()).slice(0, 10) } catch { weakPoints.value = [] }
+  try { personalReport.value = await reportApi.personal() } catch { personalReport.value = null }
 }
 onMounted(() => { refresh(); refreshKnowledge() })
 watch(range, refresh)
@@ -174,6 +176,16 @@ function exportData(format: 'json' | 'csv') { ui.toast(`${format.toUpperCase()} 
             y="158" text-anchor="middle">{{ l }}</text>
         </svg>
       </div>
+    </div>
+
+    <div v-if="personalReport" class="card" style="padding: 18px 21px">
+      <div class="section-head" style="margin-bottom: 10px">
+        <h2 style="font-size: 13.5px">个人学期报告 · {{ personalReport.term_name }}</h2>
+        <span class="sub">只看自己的数据，不含班级或跨用户对比</span>
+      </div>
+      <div class="about-line"><span>错题 / 新题 / 已掌握</span><span>{{ personalReport.total_mistakes }} / {{ personalReport.new_mistakes }} / {{ personalReport.mastered }}</span></div>
+      <div class="about-line"><span>复习次数 / 正确率</span><span>{{ personalReport.review_count }} / {{ personalReport.accuracy.toFixed(1) }}%</span></div>
+      <div v-for="(s, i) in personalReport.suggestions" :key="i" class="hintline" style="margin-top: 6px">· {{ s }}</div>
     </div>
 
     <div class="card" style="padding: 18px 21px">

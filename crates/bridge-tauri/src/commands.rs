@@ -365,6 +365,16 @@ pub async fn apply_import(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub async fn personal_report(state: State<'_, AppState>) -> Result<String> {
+    let core = state.core.clone();
+    run(move || {
+        serde_json::to_string(&core.personal_report()?)
+            .map_err(|e| AppError::Io(format!("个人报告序列化失败: {e}")))
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub fn judge_answer(expected: String, actual: String) -> Result<String> {
     serde_json::to_string(&mistaka_core::judge_answer(
         &expected,

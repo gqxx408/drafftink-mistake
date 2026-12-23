@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import type {
   Account, AccountContext, AppFailure, Grade, GradeSource, KnowledgePointDto, KnowledgePointStatDto,
-  Mistake, MistakeBrief, MistakeDetail,
+  Mistake, MistakeBrief, MistakeDetail, PersonalReportDto,
   MistakeFilter, MistakeInput, PendingImage, ReviewState, StatsDto, StatsRange, Term, TermInput,
 } from '../types'
 
@@ -85,6 +85,12 @@ export interface ImportResultDto {
   skipped: number
   knowledge_points_added: number
   duplicates: ImportPreviewDto['candidates']
+}
+
+export const reportApi = {
+  personal: () =>
+    call<string>('personal_report').then((s) => JSON.parse(s) as PersonalReportDto),
+  exportPdf: (target: string) => call<void>('export_report_pdf', { target }),
 }
 
 export const importApi = {

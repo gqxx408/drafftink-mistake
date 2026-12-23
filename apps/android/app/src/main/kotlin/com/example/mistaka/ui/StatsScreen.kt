@@ -37,6 +37,7 @@ fun StatsScreen(vm: AppViewModel) {
     val stats by vm.stats.collectAsState()
     val days by vm.statsDays.collectAsState()
     val weakPoints by vm.knowledgeStats.collectAsState()
+    val personalReport by vm.personalReport.collectAsState()
 
     val reviews = stats.masterySeries.sumOf { it.reviews }
     val correct = stats.masterySeries.sumOf { it.correct }
@@ -131,6 +132,21 @@ fun StatsScreen(vm: AppViewModel) {
         AppCard {
             Column(modifier = Modifier.padding(15.dp, 16.dp)) {
                 TrendChart(rates = trend.map { it.rate.toFloat() }, labels = labels)
+            }
+        }
+
+        personalReport?.let { report ->
+            SectionTitle("个人学期报告 · ${report.termName}", "只看自己的数据，不含班级对比")
+            AppCard {
+                Column(modifier = Modifier.padding(15.dp, 16.dp)) {
+                    Text("错题 / 新题 / 已掌握：${report.totalMistakes} / ${report.newMistakes} / ${report.mastered}",
+                        color = c.text2, fontSize = 12.sp)
+                    Text("复习次数 / 正确率：${report.reviewCount} / ${"%.1f".format(report.accuracy)}%",
+                        color = c.text2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    report.suggestions.forEach { tip ->
+                        Text("· $tip", color = c.text3, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
             }
         }
 
