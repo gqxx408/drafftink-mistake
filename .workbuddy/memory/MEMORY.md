@@ -12,3 +12,12 @@
 - 跨语言移植必须以 Python 为参考实现、Rust 为移植实现，二者通过一致性测试。
 - 修改归一化逻辑后按三层验证：模块自测 → 3075 条评测回归（EM 应保持约 47.25%）→ Python/Rust 样例逐条对比。
 - 用户要求所有编译验证使用 release 配置：`cargo fmt --check`、`cargo clippy --workspace --all-targets --release -- -D warnings`、`cargo test --release --workspace`、前端 `npm run build`、Android `:app:assembleRelease`。
+- 任何改动务必提交 Git；提交后查看 CI 结果，失败则读取报错并修复直到 CI 通过。
+
+## CI / Release 约定（用户 2026-12-23 明确）
+
+- macOS 从主 CI 拆出，独立 `.github/workflows/macos.yml` 手动触发；主 CI 仅 rust / Linux / Windows / Android。
+- 发布仅由 `workflow_dispatch` 手动触发，`channel` 必选 `nightly` / `stable`，无默认值。
+- GitHub tag 格式：`<channel>-<YYMMDD>-<N>`，如 `nightly-261223-1`；`N` 为当天同通道第几次构建，从 1 开始。不再带 `-ocr` 后缀。
+- GitCode tag 推送与镜像发布为非阻塞告警，GitHub Release 为主产物。
+
