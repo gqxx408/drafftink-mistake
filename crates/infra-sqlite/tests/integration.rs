@@ -4,7 +4,10 @@ use std::{path::PathBuf, sync::Arc};
 
 use chrono::{TimeZone, Utc};
 use mistaka_core::{
-    model::{ErrorKind, Grade, MistakeFilter, MistakeInput, Phase, StatsRange, Subject},
+    model::{
+        ErrorKind, Grade, KnowledgePointInput, MistakeFilter, MistakeInput, Phase, StatsRange,
+        Subject,
+    },
     ports::{FakeClock, SystemClock},
     AppCore,
 };
@@ -61,6 +64,7 @@ fn input() -> MistakeInput {
         error_kind: ErrorKind::Calculation,
         difficulty: 3,
         tags: vec!["一元一次方程".into(), "代数".into(), "一元一次方程".into()],
+        knowledge_point_ids: vec![],
     }
 }
 
@@ -73,7 +77,7 @@ fn migration_is_idempotent() {
         assert_eq!(
             conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            4
+            5
         );
     }
 }
@@ -358,4 +362,79 @@ fn ocr_runs_append_is_additive_and_cascades() {
         .ocr_runs_for_attachment(attachment_id)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn knowledge_point_tree_migrates_tags_and_filters() {
+    let sb = Sandbox::new();
+    let core = sb.core();
+    let created = core.create(input(), vec![]).unwrap();
+
+    // 旧 tag 自动迁移为根知识点，并关联原错题。
+    let roots = core.list_knowledge_points().unwrap();
+    assert_eq!(roots.len(), 2);
+    let algebra = roots.iter().find(|p| p.name == "代数").unwrap();
+    assert_eq!(algebra.parent_id, None);
+    let child = core
+        .create_knowledge_point(KnowledgePointInput {
+            name: "一元一次方程".into(),
+            parent_id: Some(algebra.id),
+            sort_order: 1,
+        })
+        .unwrap();
+    assert_eq!(child.parent_id, Some(algebra.id));
+
+    // 循环父节点应被拒绝。
+    assert!(core
+        .update_knowledge_point(
+            algebra.id,
+            KnowledgePointInput {
+                name: "代数".into(),
+                parent_id: Some(child.id),
+                sort_order: 0,
+            },
+        )
+        .is_err());
+
+    core.set_mistake_knowledge_points(created.id, vec![child.id])
+        .unwrap();
+    let loaded = core.get(created.id).unwrap();
+    assert_eq!(loaded.knowledge_point_ids, vec![child.id]);
+    assert_eq!(
+        core.list(&MistakeFilter {
+            knowledge_point_id: Some(child.id),
+            ..Default::default()
+        })
+        .unwrap()
+        .len(),
+        1
+    );
+    assert_eq!(
+        core.list(&MistakeFilter {
+            knowledge_point_id: Some(algebra.id),
+            ..Default::default()
+        })
+        .unwrap()
+        .len(),
+        0
+    );
+
+    let stats = core.knowledge_point_stats().unwrap();
+    assert_eq!(stats.len(), 3);
+    assert_eq!(
+        stats.iter().find(|s| s.point.id == child.id).unwrap().count,
+        1
+    );
+    assert_eq!(
+        stats
+            .iter()
+            .find(|s| s.point.id == algebra.id)
+            .unwrap()
+            .count,
+        0
+    );
+
+    core.delete_knowledge_point(child.id).unwrap();
+    assert_eq!(core.list_knowledge_points().unwrap().len(), 2);
+    assert!(core.get(created.id).unwrap().knowledge_point_ids.is_empty());
 }

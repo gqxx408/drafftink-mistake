@@ -7,7 +7,10 @@ use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use uuid::Uuid;
 
 use mistaka_core::{
-    model::{Attachment, Mistake, MistakeFilter, ReviewState},
+    model::{
+        Attachment, KnowledgePoint, KnowledgePointInput, KnowledgePointStat, Mistake,
+        MistakeFilter, ReviewState,
+    },
     ocr::{OcrBlock, OcrEngineKind, OcrRun},
     ports::StatsRaw,
     AppError, Result,
@@ -117,6 +120,7 @@ impl TryFrom<MistakeRow> for Mistake {
             error_kind: r.error_kind.parse()?,
             difficulty: r.difficulty as u8,
             tags: vec![],
+            knowledge_point_ids: vec![],
             attachments: vec![],
             starred: r.starred != 0,
             created_at: parse_dt(&r.created_at)?,
@@ -166,6 +170,20 @@ fn load_mistake(
         .map_err(db_err)?
     {
         m.tags.push(row.map_err(db_err)?);
+    }
+    drop(stmt);
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT point_id FROM mistake_knowledge_points WHERE mistake_id = ?1 ORDER BY point_id",
+        )
+        .map_err(db_err)?;
+    for row in stmt
+        .query_map(params![mistake_id], |r| r.get::<_, String>(0))
+        .map_err(db_err)?
+    {
+        m.knowledge_point_ids
+            .push(parse_uuid(&row.map_err(db_err)?)?);
     }
     drop(stmt);
 
@@ -228,6 +246,15 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
             stmt.execute(params![mid, tag]).map_err(db_err)?;
         }
         drop(stmt);
+        sync_tag_points(&tx, &mid, &scope)?;
+        let mut stmt = tx
+            .prepare("INSERT INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
+            .map_err(db_err)?;
+        for pid in &m.knowledge_point_ids {
+            stmt.execute(params![mid, pid.to_string()])
+                .map_err(db_err)?;
+        }
+        drop(stmt);
         let mut stmt = tx
             .prepare(
                 "INSERT INTO attachments (id, mistake_id, rel_path, mime) VALUES (?1,?2,?3,?4)",
@@ -283,6 +310,13 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
                 " AND EXISTS (SELECT 1 FROM tags t WHERE t.mistake_id = mistakes.id AND t.tag = ?{next})"
             ));
             values.push(tag.clone());
+            next += 1;
+        }
+        if let Some(point_id) = filter.knowledge_point_id {
+            sql.push_str(&format!(
+                " AND EXISTS (SELECT 1 FROM mistake_knowledge_points mkp WHERE mkp.mistake_id = mistakes.id AND mkp.point_id = ?{next})"
+            ));
+            values.push(point_id.to_string());
             next += 1;
         }
         if let Some(kw) = &filter.keyword {
@@ -378,6 +412,20 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
             .map_err(db_err)?;
         for tag in &m.tags {
             stmt.execute(params![mid, tag]).map_err(db_err)?;
+        }
+        drop(stmt);
+        tx.execute(
+            "DELETE FROM mistake_knowledge_points WHERE mistake_id = ?1",
+            params![mid],
+        )
+        .map_err(db_err)?;
+        sync_tag_points(&tx, &mid, &scope)?;
+        let mut stmt = tx
+            .prepare("INSERT INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
+            .map_err(db_err)?;
+        for pid in &m.knowledge_point_ids {
+            stmt.execute(params![mid, pid.to_string()])
+                .map_err(db_err)?;
         }
         drop(stmt);
         tx.commit().map_err(db_err)
@@ -711,6 +759,275 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
             .map(|mid| load_mistake(&conn, mid, &scope).and_then(|m| m.ok_or(AppError::NotFound)))
             .collect()
     }
+
+    fn list_knowledge_points(&self) -> Result<Vec<KnowledgePoint>> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, name, parent_id, sort_order FROM knowledge_points
+                 WHERE account_id=?1 AND term_id=?2 ORDER BY sort_order, name, id",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![scope.0, scope.1], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, i32>(3)?,
+                ))
+            })
+            .map_err(db_err)?;
+        rows.map(|row| {
+            let (id, name, parent_id, sort_order) = row.map_err(db_err)?;
+            Ok(KnowledgePoint {
+                id: parse_uuid(&id)?,
+                name,
+                parent_id: parent_id.map(|s| parse_uuid(&s)).transpose()?,
+                sort_order,
+            })
+        })
+        .collect()
+    }
+
+    fn create_knowledge_point(&self, input: &KnowledgePointInput) -> Result<KnowledgePoint> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let parent_id = self.check_parent(&conn, &scope, input.parent_id, None)?;
+        let id = Uuid::new_v4();
+        conn.execute(
+            "INSERT INTO knowledge_points (id, account_id, term_id, name, parent_id, sort_order)
+             VALUES (?1,?2,?3,?4,?5,?6)",
+            params![
+                id.to_string(),
+                scope.0,
+                scope.1,
+                input.name,
+                parent_id.as_ref().map(|p| p.to_string()),
+                input.sort_order
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(KnowledgePoint {
+            id,
+            name: input.name.clone(),
+            parent_id,
+            sort_order: input.sort_order,
+        })
+    }
+
+    fn update_knowledge_point(
+        &self,
+        id: Uuid,
+        input: &KnowledgePointInput,
+    ) -> Result<KnowledgePoint> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let id_str = id.to_string();
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_points WHERE id=?1 AND account_id=?2 AND term_id=?3",
+                params![id_str, scope.0, scope.1],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        if exists == 0 {
+            return Err(AppError::NotFound);
+        }
+        let parent_id = self.check_parent(&conn, &scope, input.parent_id, Some(id))?;
+        conn.execute(
+            "UPDATE knowledge_points SET name=?1, parent_id=?2, sort_order=?3
+             WHERE id=?4 AND account_id=?5 AND term_id=?6",
+            params![
+                input.name,
+                parent_id.as_ref().map(|p| p.to_string()),
+                input.sort_order,
+                id_str,
+                scope.0,
+                scope.1
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(KnowledgePoint {
+            id,
+            name: input.name.clone(),
+            parent_id,
+            sort_order: input.sort_order,
+        })
+    }
+
+    fn delete_knowledge_point(&self, id: Uuid) -> Result<()> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let affected = conn
+            .execute(
+                "DELETE FROM knowledge_points WHERE id=?1 AND account_id=?2 AND term_id=?3",
+                params![id.to_string(), scope.0, scope.1],
+            )
+            .map_err(db_err)?;
+        if affected == 0 {
+            return Err(AppError::NotFound);
+        }
+        Ok(())
+    }
+
+    fn set_mistake_knowledge_points(&self, mistake_id: Uuid, point_ids: &[Uuid]) -> Result<()> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let mid = mistake_id.to_string();
+        let belongs: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM mistakes WHERE id=?1 AND account_id=?2 AND term_id=?3",
+                params![mid, scope.0, scope.1],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        if belongs == 0 {
+            return Err(AppError::NotFound);
+        }
+        let tx = conn.unchecked_transaction().map_err(db_err)?;
+        tx.execute(
+            "DELETE FROM mistake_knowledge_points WHERE mistake_id=?1",
+            params![mid],
+        )
+        .map_err(db_err)?;
+        let mut stmt = tx
+            .prepare("INSERT INTO mistake_knowledge_points (mistake_id, point_id) VALUES (?1, ?2)")
+            .map_err(db_err)?;
+        for pid in point_ids {
+            stmt.execute(params![mid, pid.to_string()])
+                .map_err(db_err)?;
+        }
+        drop(stmt);
+        tx.commit().map_err(db_err)
+    }
+
+    fn knowledge_point_stats(&self) -> Result<Vec<KnowledgePointStat>> {
+        let points = self.list_knowledge_points()?;
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT mkp.point_id, COUNT(*),
+                        SUM(CASE WHEN s.phase = 'mastered' THEN 1 ELSE 0 END)
+                 FROM mistake_knowledge_points mkp
+                 JOIN mistakes m ON m.id = mkp.mistake_id
+                 LEFT JOIN review_state s ON s.mistake_id = m.id
+                 WHERE m.account_id=?1 AND m.term_id=?2
+                 GROUP BY mkp.point_id",
+            )
+            .map_err(db_err)?;
+        let mut rows = stmt
+            .query_map(params![scope.0, scope.1], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, Option<i64>>(2)?,
+                ))
+            })
+            .map_err(db_err)?;
+        let mut counts = std::collections::HashMap::new();
+        for row in rows.by_ref() {
+            let (pid, count, mastered) = row.map_err(db_err)?;
+            counts.insert(pid, (count as u64, mastered.unwrap_or(0) as u64));
+        }
+        drop(rows);
+        drop(stmt);
+
+        let mut out = Vec::new();
+        for point in points {
+            let (count, mastered) = counts.get(&point.id.to_string()).copied().unwrap_or((0, 0));
+            let rate = if count == 0 {
+                0.0
+            } else {
+                ((mastered as f64 / count as f64) * 10000.0).round() / 100.0
+            };
+            out.push(KnowledgePointStat {
+                point,
+                count,
+                mastered,
+                rate,
+            });
+        }
+        out.sort_by(|a, b| {
+            a.rate
+                .total_cmp(&b.rate)
+                .then_with(|| b.count.cmp(&a.count))
+                .then_with(|| a.point.name.cmp(&b.point.name))
+        });
+        Ok(out)
+    }
+}
+
+impl SqliteRepo {
+    fn check_parent(
+        &self,
+        conn: &Connection,
+        scope: &(String, String),
+        parent_id: Option<Uuid>,
+        self_id: Option<Uuid>,
+    ) -> Result<Option<Uuid>> {
+        let Some(pid) = parent_id else {
+            return Ok(None);
+        };
+        if Some(pid) == self_id {
+            return Err(AppError::Validation("知识点不能把自己设为父节点".into()));
+        }
+        let mut current = Some(pid);
+        let mut seen = std::collections::HashSet::new();
+        while let Some(cur) = current {
+            if Some(cur) == self_id {
+                return Err(AppError::Validation("知识点父子关系存在循环".into()));
+            }
+            if !seen.insert(cur) {
+                return Err(AppError::Validation("知识点父子关系存在循环".into()));
+            }
+            let parent: Option<String> = conn
+                .query_row(
+                    "SELECT parent_id FROM knowledge_points WHERE id=?1 AND account_id=?2 AND term_id=?3",
+                    params![cur.to_string(), scope.0, scope.1],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db_err)?
+                .ok_or_else(|| AppError::Validation("父知识点不存在或不属于当前学期".into()))?;
+            current = parent.map(|s| parse_uuid(&s)).transpose()?;
+        }
+        Ok(Some(pid))
+    }
+}
+
+/// 错题写入时同步 tag → 根知识点，确保新库与旧库迁移口径一致。
+fn sync_tag_points(
+    tx: &rusqlite::Transaction<'_>,
+    mid: &str,
+    scope: &(String, String),
+) -> Result<()> {
+    tx.execute_batch(&format!(
+        "INSERT OR IGNORE INTO knowledge_points (id, account_id, term_id, name, parent_id, sort_order)
+         SELECT
+           lower(printf('%s-%s-%s-%s-%s',
+                  substr(hex(randomblob(16)), 1, 8),
+                  substr(hex(randomblob(16)), 9, 4),
+                  substr(hex(randomblob(16)), 13, 4),
+                  substr(hex(randomblob(16)), 17, 4),
+                  substr(hex(randomblob(16)), 21, 12))),
+           '{}', '{}', t.tag, NULL, 0
+         FROM tags t WHERE t.mistake_id = '{}' AND trim(t.tag) <> '' AND length(t.tag) <= 64;
+         INSERT OR IGNORE INTO mistake_knowledge_points (mistake_id, point_id)
+         SELECT m.id, kp.id FROM tags t
+         JOIN mistakes m ON m.id = t.mistake_id
+         JOIN knowledge_points kp
+           ON kp.account_id = m.account_id AND kp.term_id = m.term_id
+          AND kp.name = t.tag AND kp.parent_id IS NULL
+         WHERE t.mistake_id = '{}';",
+        scope.0.replace('\'', "''"),
+        scope.1.replace('\'', "''"),
+        mid.replace('\'', "''"),
+        mid.replace('\'', "''")
+    ))
+    .map_err(db_err)
 }
 
 fn engine_from_str(s: &str) -> Result<OcrEngineKind> {

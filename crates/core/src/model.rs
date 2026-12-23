@@ -140,6 +140,46 @@ pub struct PendingImage {
     pub bytes: Vec<u8>,
 }
 
+/// 知识点树节点：parent_id 为空表示根节点。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct KnowledgePoint {
+    pub id: Uuid,
+    pub name: String,
+    pub parent_id: Option<Uuid>,
+    pub sort_order: i32,
+}
+
+/// 知识点输入：由 core 归一化名称并检查父节点。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KnowledgePointInput {
+    pub name: String,
+    pub parent_id: Option<Uuid>,
+    #[serde(default)]
+    pub sort_order: i32,
+}
+
+impl KnowledgePointInput {
+    pub fn validate(mut self) -> crate::Result<Self> {
+        self.name = self.name.trim().to_string();
+        if self.name.is_empty() {
+            return Err(AppError::Validation("知识点名称不能为空".into()));
+        }
+        if self.name.len() > 64 {
+            return Err(AppError::Validation("知识点名称不能超过 64 字".into()));
+        }
+        Ok(self)
+    }
+}
+
+/// 知识点掌握统计：聚焦"薄弱点"，而不是平铺 tag 计数。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct KnowledgePointStat {
+    pub point: KnowledgePoint,
+    pub count: u64,
+    pub mastered: u64,
+    pub rate: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Mistake {
     pub id: Uuid,
@@ -152,6 +192,9 @@ pub struct Mistake {
     pub error_kind: ErrorKind,
     pub difficulty: u8,
     pub tags: Vec<String>,
+    /// 结构化知识点树节点 id；与旧 tags 并存，旧 tag 会迁移为根知识点。
+    #[serde(default)]
+    pub knowledge_point_ids: Vec<Uuid>,
     pub attachments: Vec<Attachment>,
     pub starred: bool,
     pub created_at: DateTime<Utc>,
@@ -215,6 +258,8 @@ pub struct MistakeInput {
     pub difficulty: u8,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub knowledge_point_ids: Vec<Uuid>,
 }
 
 impl MistakeInput {
@@ -247,6 +292,8 @@ impl MistakeInput {
 pub struct MistakeFilter {
     pub subject: Option<Subject>,
     pub tag: Option<String>,
+    #[serde(default)]
+    pub knowledge_point_id: Option<Uuid>,
     pub starred_only: bool,
     pub keyword: Option<String>,
 }

@@ -36,6 +36,7 @@ fun StatsScreen(vm: AppViewModel) {
     val c = LocalAppColors.current
     val stats by vm.stats.collectAsState()
     val days by vm.statsDays.collectAsState()
+    val weakPoints by vm.knowledgeStats.collectAsState()
 
     val reviews = stats.masterySeries.sumOf { it.reviews }
     val correct = stats.masterySeries.sumOf { it.correct }
@@ -130,6 +131,28 @@ fun StatsScreen(vm: AppViewModel) {
         AppCard {
             Column(modifier = Modifier.padding(15.dp, 16.dp)) {
                 TrendChart(rates = trend.map { it.rate.toFloat() }, labels = labels)
+            }
+        }
+
+        SectionTitle("薄弱知识点 Top 10", "按掌握率排序，辅助复习与组卷")
+        AppCard {
+            Column(modifier = Modifier.padding(15.dp, 16.dp)) {
+                if (weakPoints.isEmpty()) {
+                    Text("暂无知识点数据", color = c.text3, fontSize = 11.5.sp)
+                }
+                weakPoints.take(10).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(row.point.name, color = c.text, fontSize = 12.sp,
+                            modifier = Modifier.weight(1f))
+                        Text("${row.mastered}/${row.count} 已掌握", color = c.text3, fontSize = 10.5.sp)
+                        Text("${row.rate.toInt()}%", color = c.primary, fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
             }
         }
 

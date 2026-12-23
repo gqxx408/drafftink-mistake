@@ -66,6 +66,21 @@ pub trait MistakeRepo: Send + Sync {
     fn remove_attachment(&self, mistake_id: Uuid, attachment_id: Uuid) -> Result<Attachment>;
     fn stats_raw(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<StatsRaw>;
     fn export_all(&self) -> Result<Vec<Mistake>>;
+
+    /// 知识点树：节点 CRUD、错题关联与掌握统计。
+    fn list_knowledge_points(&self) -> Result<Vec<crate::model::KnowledgePoint>>;
+    fn create_knowledge_point(
+        &self,
+        input: &crate::model::KnowledgePointInput,
+    ) -> Result<crate::model::KnowledgePoint>;
+    fn update_knowledge_point(
+        &self,
+        id: Uuid,
+        input: &crate::model::KnowledgePointInput,
+    ) -> Result<crate::model::KnowledgePoint>;
+    fn delete_knowledge_point(&self, id: Uuid) -> Result<()>;
+    fn set_mistake_knowledge_points(&self, mistake_id: Uuid, point_ids: &[Uuid]) -> Result<()>;
+    fn knowledge_point_stats(&self) -> Result<Vec<crate::model::KnowledgePointStat>>;
 }
 
 /// 账号与学期的持久化契约。当前上下文由 infra 实现保存在 meta 表，

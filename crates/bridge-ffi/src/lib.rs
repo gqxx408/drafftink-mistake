@@ -243,6 +243,56 @@ impl MistakaCore {
         )?))
     }
 
+    // ---------------- 知识点树（复杂 DTO 用 JSON 字符串跨边界） ----------------
+
+    pub fn list_knowledge_points(&self) -> Result<String, CoreError> {
+        serde_json::to_string(&self.inner.list_knowledge_points()?)
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    }
+
+    pub fn create_knowledge_point(&self, input_json: String) -> Result<String, CoreError> {
+        let input: mistaka_core::model::KnowledgePointInput =
+            serde_json::from_str(&input_json).map_err(|e| CoreError::Validation(e.to_string()))?;
+        serde_json::to_string(&self.inner.create_knowledge_point(input)?)
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    }
+
+    pub fn update_knowledge_point(
+        &self,
+        id: String,
+        input_json: String,
+    ) -> Result<String, CoreError> {
+        let input: mistaka_core::model::KnowledgePointInput =
+            serde_json::from_str(&input_json).map_err(|e| CoreError::Validation(e.to_string()))?;
+        serde_json::to_string(&self.inner.update_knowledge_point(parse_id(&id)?, input)?)
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    }
+
+    pub fn delete_knowledge_point(&self, id: String) -> Result<(), CoreError> {
+        Ok(self.inner.delete_knowledge_point(parse_id(&id)?)?)
+    }
+
+    pub fn set_mistake_knowledge_points(
+        &self,
+        id: String,
+        point_ids_json: String,
+    ) -> Result<(), CoreError> {
+        let ids: Vec<String> = serde_json::from_str(&point_ids_json)
+            .map_err(|e| CoreError::Validation(e.to_string()))?;
+        let ids = ids
+            .iter()
+            .map(|s| parse_id(s))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(self
+            .inner
+            .set_mistake_knowledge_points(parse_id(&id)?, ids)?)
+    }
+
+    pub fn knowledge_point_stats(&self) -> Result<String, CoreError> {
+        serde_json::to_string(&self.inner.knowledge_point_stats()?)
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    }
+
     /// 客观判分建议：返回 AnswerVerdict JSON，UI 仍需用户确认。
     pub fn judge_answer(&self, expected: String, actual: String) -> Result<String, CoreError> {
         Ok(self.inner.judge_answer(&expected, &actual)?)

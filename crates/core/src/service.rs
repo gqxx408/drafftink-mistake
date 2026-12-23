@@ -8,8 +8,9 @@ use crate::{
     error::{AppError, Result},
     export,
     model::{
-        Account, AccountContext, Attachment, Grade, Mistake, MistakeFilter, MistakeInput,
-        PendingImage, ReviewLog, ReviewState, StatsDto, StatsRange, Term, TermInput,
+        Account, AccountContext, Attachment, Grade, KnowledgePoint, KnowledgePointInput,
+        KnowledgePointStat, Mistake, MistakeFilter, MistakeInput, PendingImage, ReviewLog,
+        ReviewState, StatsDto, StatsRange, Term, TermInput,
     },
     ocr::{self, OcrRun},
     ports::{AccountRepo, AttachmentStore, Clock, MistakeRepo, OcrRunRepo},
@@ -164,6 +165,7 @@ impl AppCore {
             error_kind: input.error_kind,
             difficulty: input.difficulty,
             tags: input.tags,
+            knowledge_point_ids: input.knowledge_point_ids,
             attachments,
             starred: false,
             created_at: now,
@@ -231,6 +233,7 @@ impl AppCore {
         m.error_kind = input.error_kind;
         m.difficulty = input.difficulty;
         m.tags = input.tags;
+        m.knowledge_point_ids = input.knowledge_point_ids;
         m.updated_at = self.clock.now();
         self.repo.update(&m)?;
         Ok(m)
@@ -328,6 +331,37 @@ impl AppCore {
 
     pub fn stats(&self, range: StatsRange) -> Result<StatsDto> {
         self.stats_at(range, self.clock.now())
+    }
+
+    // ---------------- 知识点树 ----------------
+
+    pub fn list_knowledge_points(&self) -> Result<Vec<KnowledgePoint>> {
+        self.repo.list_knowledge_points()
+    }
+
+    pub fn create_knowledge_point(&self, input: KnowledgePointInput) -> Result<KnowledgePoint> {
+        self.repo.create_knowledge_point(&input.validate()?)
+    }
+
+    pub fn update_knowledge_point(
+        &self,
+        id: Uuid,
+        input: KnowledgePointInput,
+    ) -> Result<KnowledgePoint> {
+        self.repo.update_knowledge_point(id, &input.validate()?)
+    }
+
+    pub fn delete_knowledge_point(&self, id: Uuid) -> Result<()> {
+        self.repo.delete_knowledge_point(id)
+    }
+
+    pub fn set_mistake_knowledge_points(&self, id: Uuid, point_ids: Vec<Uuid>) -> Result<()> {
+        self.get(id)?;
+        self.repo.set_mistake_knowledge_points(id, &point_ids)
+    }
+
+    pub fn knowledge_point_stats(&self) -> Result<Vec<KnowledgePointStat>> {
+        self.repo.knowledge_point_stats()
     }
 
     pub fn stats_at(

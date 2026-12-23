@@ -84,6 +84,7 @@ mod tests {
             error_kind: ErrorKind::Calculation,
             difficulty: 3,
             tags: vec!["方程".into(), "代数".into()],
+            knowledge_point_ids: vec![],
             attachments: vec![],
             starred: true,
             created_at: Utc.with_ymd_and_hms(2026, 11, 27, 8, 0, 0).unwrap(),

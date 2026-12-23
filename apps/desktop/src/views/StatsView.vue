@@ -3,14 +3,16 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import { useMistakeStore } from '../stores/mistake'
 import { useUiStore } from '../stores/ui'
+import { knowledgeApi } from '../api/bridge'
 import { subjectColor } from '../types'
-import type { MasteryPoint } from '../types'
+import type { KnowledgePointStatDto, MasteryPoint } from '../types'
 
 const store = useMistakeStore()
 const ui = useUiStore()
 const ranges = ['近 7 天', '近 30 天', '近 90 天']
 const range = ref(2)
 const days = [7, 30, 90]
+const weakPoints = ref<KnowledgePointStatDto[]>([])
 
 const totalReviews = computed(() =>
   store.stats?.mastery_series.reduce((n, p) => n + p.reviews, 0) ?? 0)
@@ -74,7 +76,10 @@ async function refresh() {
   try { await store.refreshStats(days[range.value]) }
   catch { ui.toast('加载统计失败', true) }
 }
-onMounted(refresh)
+async function refreshKnowledge() {
+  try { weakPoints.value = (await knowledgeApi.stats()).slice(0, 10) } catch { weakPoints.value = [] }
+}
+onMounted(() => { refresh(); refreshKnowledge() })
 watch(range, refresh)
 
 function exportData(format: 'json' | 'csv') { ui.toast(`${format.toUpperCase()} 请在设置页选择路径导出`) }
@@ -168,6 +173,19 @@ function exportData(format: 'json' | 'csv') { ui.toast(`${format.toUpperCase()} 
           <text v-for="(l, i) in trendLabels" :key="i" :x="30 + i * (520 / Math.max(trendLabels.length - 1, 1))"
             y="158" text-anchor="middle">{{ l }}</text>
         </svg>
+      </div>
+    </div>
+
+    <div class="card" style="padding: 18px 21px">
+      <div class="section-head" style="margin-bottom: 10px">
+        <h2 style="font-size: 13.5px">薄弱知识点 Top 10</h2>
+        <span class="sub">按掌握率由低到高排序，辅助组卷与复习</span>
+      </div>
+      <div v-if="weakPoints.length === 0" class="sub">暂无知识点数据</div>
+      <div v-for="row in weakPoints" :key="row.point.id" class="kp-stat-row">
+        <span>{{ row.point.name }}</span>
+        <span class="sub">{{ row.mastered }} / {{ row.count }} 已掌握</span>
+        <b>{{ row.rate.toFixed(0) }}%</b>
       </div>
     </div>
 

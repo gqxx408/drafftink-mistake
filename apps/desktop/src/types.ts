@@ -60,10 +60,25 @@ export interface Mistake {
   error_kind: ErrorKind
   difficulty: number
   tags: string[]
+  knowledge_point_ids?: string[]
   attachments: Attachment[]
   starred: boolean
   created_at: string
   updated_at: string
+}
+
+export interface KnowledgePointDto {
+  id: string
+  name: string
+  parent_id: string | null
+  sort_order: number
+}
+
+export interface KnowledgePointStatDto {
+  point: KnowledgePointDto
+  count: number
+  mastered: number
+  rate: number
 }
 
 export interface MistakeInput {
@@ -76,6 +91,7 @@ export interface MistakeInput {
   error_kind: ErrorKind
   difficulty: number
   tags: string[]
+  knowledge_point_ids?: string[]
 }
 
 export interface PendingImage {
@@ -107,6 +123,7 @@ export interface OcrDraftDto {
 export interface MistakeFilter {
   subject: Subject | null
   tag: string | null
+  knowledge_point_id?: string | null
   starred_only: boolean
   keyword: string | null
 }

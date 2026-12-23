@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -72,6 +73,8 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
     val editing by vm.editingId.collectAsState()
     val images by vm.pendingImages.collectAsState()
     val busy by vm.busy.collectAsState()
+    val knowledgePoints by vm.knowledgePoints.collectAsState()
+    var kpNameDraft by remember { mutableStateOf("") }
     val ocr by vm.ocrState.collectAsState()
     var step by remember { mutableStateOf(1) }
     var tagDraft by remember { mutableStateOf("") }
@@ -231,6 +234,61 @@ fun InboxScreen(vm: AppViewModel, onDone: () -> Unit) {
                                 }
                             }
                         }
+                        BlockTitle("▤", "知识点树")
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(c.surface3).border(1.dp, c.line, RoundedCornerShape(10.dp))
+                                .padding(8.dp)
+                        ) {
+                            if (knowledgePoints.isEmpty()) {
+                                Text("暂无知识点;旧标签会自动迁移为根知识点", color = c.text3, fontSize = 10.5.sp)
+                            }
+                            flattenKnowledge(knowledgePoints).forEach { (node, depth) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = (depth * 12).dp, top = 2.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = form.knowledgePointIds.contains(node.id),
+                                        onCheckedChange = { checked ->
+                                            vm.updateForm {
+                                                it.copy(knowledgePointIds = if (checked) it.knowledgePointIds + node.id
+                                                else it.knowledgePointIds.filter { pid -> pid != node.id })
+                                            }
+                                        },
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text("${if (depth > 0) "└ " else ""}${node.name}",
+                                        color = c.text2, fontSize = 11.5.sp,
+                                        modifier = Modifier.weight(1f).clickable {
+                                            vm.updateForm {
+                                                it.copy(knowledgePointIds = if (it.knowledgePointIds.contains(node.id))
+                                                    it.knowledgePointIds.filter { pid -> pid != node.id }
+                                                else it.knowledgePointIds + node.id)
+                                            }
+                                        })
+                                    TextButton(onClick = { vm.deleteKnowledgePoint(node.id) }) {
+                                        Text("×", fontSize = 10.sp, color = c.danger)
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                                OutlinedTextField(
+                                    value = kpNameDraft,
+                                    onValueChange = { kpNameDraft = it },
+                                    placeholder = { Text("新增根知识点", color = c.text3, fontSize = 11.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = {
+                                    if (kpNameDraft.isNotBlank()) {
+                                        vm.createKnowledgePoint(kpNameDraft, null)
+                                        kpNameDraft = ""
+                                    }
+                                }) { Text("添加", fontSize = 11.sp, color = c.primary) }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
                         Field("学科 *", form.subject, { v -> vm.updateForm { it.copy(subject = v) } }, placeholder = "") {
                             Segmented(DomainDict.subjects.map { it.first.first to it.first.second }, form.subject) {
                                 vm.updateForm { f -> f.copy(subject = it) }
@@ -492,6 +550,24 @@ private fun Segmented(options: List<Pair<String, String>>, selected: String, onS
                     .clickable { onSelect(key) }.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
+}
+
+private fun flattenKnowledge(
+    nodes: List<com.example.mistaka.KnowledgePointJson>,
+): List<Pair<com.example.mistaka.KnowledgePointJson, Int>> {
+    val byParent = nodes.groupBy { it.parentId }
+    val seen = mutableSetOf<String>()
+    val out = mutableListOf<Pair<com.example.mistaka.KnowledgePointJson, Int>>()
+    fun walk(parentId: String?, depth: Int) {
+        for (node in byParent[parentId].orEmpty().sortedBy { it.sortOrder }) {
+            if (!seen.add(node.id)) continue
+            out.add(node to depth)
+            walk(node.id, depth + 1)
+        }
+    }
+    walk(null, 0)
+    nodes.filterNot { it.id in seen }.forEach { out.add(it to 0) }
+    return out
 }
 
 @Composable

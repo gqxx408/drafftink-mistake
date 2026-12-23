@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import type {
-  Account, AccountContext, AppFailure, Grade, GradeSource, Mistake, MistakeBrief, MistakeDetail,
+  Account, AccountContext, AppFailure, Grade, GradeSource, KnowledgePointDto, KnowledgePointStatDto,
+  Mistake, MistakeBrief, MistakeDetail,
   MistakeFilter, MistakeInput, PendingImage, ReviewState, StatsDto, StatsRange, Term, TermInput,
 } from '../types'
 
@@ -63,6 +64,23 @@ export const api = {
 }
 
 /** OCR 增量：识别引擎在宿主，core 只解析与记录。 */
+export const knowledgeApi = {
+  list: () => call<string>('list_knowledge_points').then((s) => JSON.parse(s) as KnowledgePointDto[]),
+  stats: () =>
+    call<string>('knowledge_point_stats').then((s) => JSON.parse(s) as KnowledgePointStatDto[]),
+  create: (input: { name: string; parent_id: string | null; sort_order?: number }) =>
+    call<string>('create_knowledge_point', { inputJson: JSON.stringify(input) }).then(
+      (s) => JSON.parse(s) as KnowledgePointDto,
+    ),
+  update: (id: string, input: { name: string; parent_id: string | null; sort_order?: number }) =>
+    call<string>('update_knowledge_point', { id, inputJson: JSON.stringify(input) }).then(
+      (s) => JSON.parse(s) as KnowledgePointDto,
+    ),
+  remove: (id: string) => call<void>('delete_knowledge_point', { id }),
+  setMistakePoints: (id: string, pointIds: string[]) =>
+    call<void>('set_mistake_knowledge_points', { id, pointIds }),
+}
+
 export const ocrApi = {
   selfCheck: () => call<void>('ocr_self_check'),
   parse: (payloadJson: string) => call<string>('parse_ocr_draft', { payloadJson }),

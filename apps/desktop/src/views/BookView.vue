@@ -2,13 +2,13 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
-import { api } from '../api/bridge'
+import { api, knowledgeApi } from '../api/bridge'
 import { useMistakeStore } from '../stores/mistake'
 import { useUiStore } from '../stores/ui'
 import {
   ERROR_LABELS, GRADE_LABELS, KINDS, PHASES, PHASE_LABELS, SUBJECTS, SUBJECT_LABELS,
 } from '../types'
-import type { ErrorKind, MistakeBrief, MistakeDetail, Phase, Subject } from '../types'
+import type { ErrorKind, KnowledgePointDto, MistakeBrief, MistakeDetail, Phase, Subject } from '../types'
 import { renderRichText } from '../utils/markdown'
 
 const router = useRouter()
@@ -20,6 +20,8 @@ const kind = ref<ErrorKind | ''>('')
 const phase = ref<Phase | ''>('')
 const sort = ref('due')
 const tag = ref('')
+const knowledgePointId = ref('')
+const knowledgePoints = ref<KnowledgePointDto[]>([])
 const page = ref(1)
 const pageSize = 12
 const detail = ref<MistakeDetail | null>(null)
@@ -37,6 +39,7 @@ const filtered = computed(() => {
     if (kind.value && m.error_kind !== kind.value) return false
     if (phase.value && b.state.phase !== phase.value) return false
     if (tag.value && !m.tags.includes(tag.value)) return false
+    if (knowledgePointId.value && !(m.knowledge_point_ids ?? []).includes(knowledgePointId.value)) return false
     const kw = ui.globalSearch.trim().toLowerCase()
     if (kw && ![m.title, m.stem, m.analysis, ...m.tags].join(' ').toLowerCase().includes(kw)) return false
     return true
@@ -52,17 +55,21 @@ const filtered = computed(() => {
 const paged = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
 
-watch([subject, kind, phase, tag, sort, () => ui.globalSearch], () => { page.value = 1 })
+watch([subject, kind, phase, tag, knowledgePointId, sort, () => ui.globalSearch], () => { page.value = 1 })
 
 async function refresh() {
   try {
     await store.refreshBook({
       subject: subject.value || null, tag: tag.value || null,
+      knowledge_point_id: knowledgePointId.value || null,
       starred_only: false, keyword: null,
     })
   } catch { ui.toast('加载错题本失败', true) }
 }
-onMounted(refresh)
+async function refreshKnowledge() {
+  try { knowledgePoints.value = await knowledgeApi.list() } catch { knowledgePoints.value = [] }
+}
+onMounted(() => { refresh(); refreshKnowledge() })
 
 function starHtml(n: number): string {
   return Array.from({ length: 5 }, (_, i) =>
@@ -142,6 +149,12 @@ function printSelfTest() {
       </span>
       <button v-for="t in allTags" :key="t" class="tag-toggle" :class="{ on: tag === t }"
         @click="tag = tag === t ? '' : t">{{ t }}</button>
+      <select v-model="knowledgePointId" class="inp" style="width: 180px; margin-left: 8px">
+        <option value="">按知识点树筛选</option>
+        <option v-for="p in knowledgePoints" :key="p.id" :value="p.id">
+          {{ p.parent_id ? '　└ ' : '' }}{{ p.name }}
+        </option>
+      </select>
     </div>
 
     <div class="card table-wrap">

@@ -14,6 +14,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import uniffi.mistaka_ffi.Grade
@@ -102,6 +104,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _stats = MutableStateFlow(StatsJson())
     val stats: StateFlow<StatsJson> = _stats.asStateFlow()
+
+    private val _knowledgePoints = MutableStateFlow<List<KnowledgePointJson>>(emptyList())
+    val knowledgePoints: StateFlow<List<KnowledgePointJson>> = _knowledgePoints.asStateFlow()
+    private val _knowledgeStats = MutableStateFlow<List<KnowledgePointStatJson>>(emptyList())
+    val knowledgeStats: StateFlow<List<KnowledgePointStatJson>> = _knowledgeStats.asStateFlow()
 
     private val _selectedIndex = MutableStateFlow(0)
     val selectedIndex: StateFlow<Int> = _selectedIndex.asStateFlow()
@@ -311,6 +318,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         currentOpenedAt = System.currentTimeMillis()
         loadBriefsUnsafe()
         loadStatsUnsafe(_statsDays.value, ctx)
+        loadKnowledgeUnsafe()
+    }
+
+    private fun loadKnowledgeUnsafe() {
+        runCatching {
+            _knowledgePoints.value = json.decodeFromString<List<KnowledgePointJson>>(core.listKnowledgePoints())
+            _knowledgeStats.value = json.decodeFromString<List<KnowledgePointStatJson>>(core.knowledgePointStats())
+        }.onFailure { _knowledgePoints.value = emptyList(); _knowledgeStats.value = emptyList() }
+    }
+
+    fun reloadKnowledge() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching { loadKnowledgeUnsafe() }.onFailure { notifyError(it, "读取知识点失败") }
+    }
+
+    fun createKnowledgePoint(name: String, parentId: String?) = viewModelScope.launch(Dispatchers.IO) {
+        val input = buildJsonObject {
+            put("name", JsonPrimitive(name.trim()))
+            if (parentId != null) put("parent_id", JsonPrimitive(parentId))
+            put("sort_order", JsonPrimitive(0))
+        }.toString()
+        runCatching { core.createKnowledgePoint(input) }
+            .onSuccess { reloadKnowledge() }
+            .onFailure { notifyError(it, "添加知识点失败") }
+    }
+
+    fun deleteKnowledgePoint(id: String) = viewModelScope.launch(Dispatchers.IO) {
+        runCatching { core.deleteKnowledgePoint(id) }
+            .onSuccess {
+                updateForm { it.copy(knowledgePointIds = it.knowledgePointIds.filter { pid -> pid != id }) }
+                reloadKnowledge()
+            }
+            .onFailure { notifyError(it, "删除知识点失败") }
     }
 
     fun toggleStar(id: String, starred: Boolean) = viewModelScope.launch(Dispatchers.IO) {

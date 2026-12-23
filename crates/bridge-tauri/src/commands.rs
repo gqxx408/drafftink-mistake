@@ -259,6 +259,91 @@ pub async fn ocr_self_check(app: AppHandle) -> Result<()> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub async fn list_knowledge_points(state: State<'_, AppState>) -> Result<String> {
+    let core = state.core.clone();
+    run(move || {
+        serde_json::to_string(&core.list_knowledge_points()?)
+            .map_err(|e| AppError::Io(format!("知识点序列化失败: {e}")))
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn create_knowledge_point(
+    state: State<'_, AppState>,
+    input_json: String,
+) -> Result<String> {
+    let core = state.core.clone();
+    run(move || {
+        let input: mistaka_core::model::KnowledgePointInput = serde_json::from_str(&input_json)
+            .map_err(|e| AppError::Validation(format!("知识点输入无效: {e}")))?;
+        serde_json::to_string(&core.create_knowledge_point(input)?)
+            .map_err(|e| AppError::Io(format!("知识点序列化失败: {e}")))
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn update_knowledge_point(
+    state: State<'_, AppState>,
+    id: String,
+    input_json: String,
+) -> Result<String> {
+    let core = state.core.clone();
+    run(move || {
+        let id = Uuid::parse_str(&id)
+            .map_err(|e| AppError::Validation(format!("知识点 id 无效: {e}")))?;
+        let input: mistaka_core::model::KnowledgePointInput = serde_json::from_str(&input_json)
+            .map_err(|e| AppError::Validation(format!("知识点输入无效: {e}")))?;
+        serde_json::to_string(&core.update_knowledge_point(id, input)?)
+            .map_err(|e| AppError::Io(format!("知识点序列化失败: {e}")))
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn delete_knowledge_point(state: State<'_, AppState>, id: String) -> Result<()> {
+    let core = state.core.clone();
+    run(move || {
+        let id = Uuid::parse_str(&id)
+            .map_err(|e| AppError::Validation(format!("知识点 id 无效: {e}")))?;
+        core.delete_knowledge_point(id)
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn set_mistake_knowledge_points(
+    state: State<'_, AppState>,
+    id: String,
+    point_ids: Vec<String>,
+) -> Result<()> {
+    let core = state.core.clone();
+    run(move || {
+        let id =
+            Uuid::parse_str(&id).map_err(|e| AppError::Validation(format!("错题 id 无效: {e}")))?;
+        let ids = point_ids
+            .iter()
+            .map(|s| {
+                Uuid::parse_str(s).map_err(|e| AppError::Validation(format!("知识点 id 无效: {e}")))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        core.set_mistake_knowledge_points(id, ids)
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn knowledge_point_stats(state: State<'_, AppState>) -> Result<String> {
+    let core = state.core.clone();
+    run(move || {
+        serde_json::to_string(&core.knowledge_point_stats()?)
+            .map_err(|e| AppError::Io(format!("知识点统计序列化失败: {e}")))
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub fn judge_answer(expected: String, actual: String) -> Result<String> {
     serde_json::to_string(&mistaka_core::judge_answer(
         &expected,

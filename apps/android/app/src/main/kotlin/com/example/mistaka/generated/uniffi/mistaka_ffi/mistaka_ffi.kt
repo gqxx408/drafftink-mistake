@@ -745,11 +745,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_create_account(
     ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_create_knowledge_point(
+    ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_create_mistake(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_create_term(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_delete_account(
+    ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_delete_knowledge_point(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_delete_mistake(
     ): Int
@@ -763,11 +767,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_judge_answer(
     ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_knowledge_point_stats(
+    ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_account_terms(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_briefs(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_due(
+    ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_knowledge_points(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_list_mistakes(
     ): Int
@@ -781,6 +789,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_review_state(
     ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_set_mistake_knowledge_points(
+    ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_set_starred(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_stats(
@@ -790,6 +800,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_submit_review_with_source(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_switch_context(
+    ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_update_knowledge_point(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_update_mistake(
     ): Int
@@ -834,11 +846,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_create_account(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_create_knowledge_point(`ptr`: Long,`inputJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_create_mistake(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_create_term(`ptr`: Long,`inputJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_delete_account(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_delete_knowledge_point(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_delete_mistake(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -852,11 +868,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_judge_answer(`ptr`: Long,`expected`: RustBuffer.ByValue,`actual`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_knowledge_point_stats(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_account_terms(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_briefs(`ptr`: Long,`filterJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_due(`ptr`: Long,`nowUnix`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_knowledge_points(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_list_mistakes(`ptr`: Long,`filterJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -870,6 +890,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_review_state(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_set_mistake_knowledge_points(`ptr`: Long,`id`: RustBuffer.ByValue,`pointIdsJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_set_starred(`ptr`: Long,`id`: RustBuffer.ByValue,`starred`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_stats(`ptr`: Long,`fromUnix`: Long,`toUnix`: Long,uniffi_out_err: Pointer, 
@@ -879,6 +901,8 @@ internal object UniffiLib {
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_submit_review_with_source(`ptr`: Long,`id`: RustBuffer.ByValue,`grade`: RustBuffer.ByValue,`elapsedMs`: Int,`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_switch_context(`ptr`: Long,`accountId`: RustBuffer.ByValue,`termId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_update_knowledge_point(`ptr`: Long,`id`: RustBuffer.ByValue,`inputJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_update_mistake(`ptr`: Long,`id`: RustBuffer.ByValue,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1018,6 +1042,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_create_account() and 0xFFFF) != 36967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_create_knowledge_point() and 0xFFFF) != 14908) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_create_mistake() and 0xFFFF) != 41243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1025,6 +1052,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_delete_account() and 0xFFFF) != 28044) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_delete_knowledge_point() and 0xFFFF) != 39557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_delete_mistake() and 0xFFFF) != 37262) {
@@ -1045,6 +1075,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_judge_answer() and 0xFFFF) != 7060) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_knowledge_point_stats() and 0xFFFF) != 10247) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_list_account_terms() and 0xFFFF) != 48141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1052,6 +1085,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_list_due() and 0xFFFF) != 5745) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_list_knowledge_points() and 0xFFFF) != 678) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_list_mistakes() and 0xFFFF) != 23752) {
@@ -1072,6 +1108,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_review_state() and 0xFFFF) != 24190) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_set_mistake_knowledge_points() and 0xFFFF) != 17721) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_set_starred() and 0xFFFF) != 58094) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1085,6 +1124,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_switch_context() and 0xFFFF) != 63611) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_update_knowledge_point() and 0xFFFF) != 36022) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_update_mistake() and 0xFFFF) != 1221) {
@@ -1582,11 +1624,15 @@ public interface MistakaCoreInterface {
     
     fun `createAccount`(`name`: kotlin.String): kotlin.String
     
+    fun `createKnowledgePoint`(`inputJson`: kotlin.String): kotlin.String
+    
     fun `createMistake`(`json`: kotlin.String): MistakeRecord
     
     fun `createTerm`(`inputJson`: kotlin.String): kotlin.String
     
     fun `deleteAccount`(`id`: kotlin.String)
+    
+    fun `deleteKnowledgePoint`(`id`: kotlin.String)
     
     fun `deleteMistake`(`id`: kotlin.String)
     
@@ -1606,6 +1652,8 @@ public interface MistakaCoreInterface {
      */
     fun `judgeAnswer`(`expected`: kotlin.String, `actual`: kotlin.String): kotlin.String
     
+    fun `knowledgePointStats`(): kotlin.String
+    
     fun `listAccountTerms`(`accountId`: kotlin.String): kotlin.String
     
     /**
@@ -1617,6 +1665,8 @@ public interface MistakaCoreInterface {
      * now_unix: 宿主传入的当前 Unix 秒；core 不做时区推断。
      */
     fun `listDue`(`nowUnix`: kotlin.Long): List<MistakeRecord>
+    
+    fun `listKnowledgePoints`(): kotlin.String
     
     fun `listMistakes`(`filterJson`: kotlin.String): List<MistakeRecord>
     
@@ -1633,6 +1683,8 @@ public interface MistakaCoreInterface {
     
     fun `reviewState`(`id`: kotlin.String): ReviewStateRecord
     
+    fun `setMistakeKnowledgePoints`(`id`: kotlin.String, `pointIdsJson`: kotlin.String)
+    
     fun `setStarred`(`id`: kotlin.String, `starred`: kotlin.Boolean)
     
     /**
@@ -1648,6 +1700,8 @@ public interface MistakaCoreInterface {
     fun `submitReviewWithSource`(`id`: kotlin.String, `grade`: Grade, `elapsedMs`: kotlin.UInt, `source`: kotlin.String): ReviewStateRecord
     
     fun `switchContext`(`accountId`: kotlin.String, `termId`: kotlin.String): kotlin.String
+    
+    fun `updateKnowledgePoint`(`id`: kotlin.String, `inputJson`: kotlin.String): kotlin.String
     
     fun `updateMistake`(`id`: kotlin.String, `json`: kotlin.String): MistakeRecord
     
@@ -1840,6 +1894,21 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
     
 
     
+    @Throws(CoreException::class)override fun `createKnowledgePoint`(`inputJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_create_knowledge_point(
+        it,
+        
+        FfiConverterString.lower(`inputJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(CoreException::class)override fun `createMistake`(`json`: kotlin.String): MistakeRecord {
             return FfiConverterTypeMistakeRecord.lift(
     callWithHandle {
@@ -1875,6 +1944,20 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_delete_account(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)override fun `deleteKnowledgePoint`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_delete_knowledge_point(
         it,
         
         FfiConverterString.lower(`id`),_status)
@@ -1977,6 +2060,20 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
     
 
     
+    @Throws(CoreException::class)override fun `knowledgePointStats`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_knowledge_point_stats(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(CoreException::class)override fun `listAccountTerms`(`accountId`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -2021,6 +2118,20 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
         it,
         
         FfiConverterLong.lower(`nowUnix`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)override fun `listKnowledgePoints`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_list_knowledge_points(
+        it,
+        _status)
 }
     }
     )
@@ -2122,6 +2233,21 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
     
 
     
+    @Throws(CoreException::class)override fun `setMistakeKnowledgePoints`(`id`: kotlin.String, `pointIdsJson`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_set_mistake_knowledge_points(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`pointIdsJson`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(CoreException::class)override fun `setStarred`(`id`: kotlin.String, `starred`: kotlin.Boolean)
         = 
     callWithHandle {
@@ -2203,6 +2329,22 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
         
         FfiConverterString.lower(`accountId`),
         FfiConverterString.lower(`termId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)override fun `updateKnowledgePoint`(`id`: kotlin.String, `inputJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_update_knowledge_point(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`inputJson`),_status)
 }
     }
     )

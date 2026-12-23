@@ -143,6 +143,23 @@ data class InboxForm(
     @SerialName("error_kind") val errorKind: String = "careless",
     val difficulty: Int = 3,
     val tags: List<String> = emptyList(),
+    @SerialName("knowledge_point_ids") val knowledgePointIds: List<String> = emptyList(),
+)
+
+@Serializable
+data class KnowledgePointJson(
+    val id: String,
+    val name: String,
+    @SerialName("parent_id") val parentId: String? = null,
+    @SerialName("sort_order") val sortOrder: Int = 0,
+)
+
+@Serializable
+data class KnowledgePointStatJson(
+    val point: KnowledgePointJson,
+    val count: Long,
+    val mastered: Long,
+    val rate: Double,
 )
 
 @Serializable

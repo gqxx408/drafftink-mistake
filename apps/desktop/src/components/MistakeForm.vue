@@ -3,9 +3,10 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import FormulaEditor from './FormulaEditor.vue'
 import FormulaKeyboard from './FormulaKeyboard.vue'
-import type { AppFailure, Mistake, MistakeInput, OcrDraftDto, PendingImage } from '../types'
+import KnowledgePointTree from './KnowledgePointTree.vue'
+import type { AppFailure, KnowledgePointDto, Mistake, MistakeInput, OcrDraftDto, PendingImage } from '../types'
 import { KINDS, SUBJECTS } from '../types'
-import { ocrApi } from '../api/bridge'
+import { knowledgeApi, ocrApi } from '../api/bridge'
 import { insertMathSnippet, nextPlaceholder } from '../utils/mathKeyboard'
 import { renderRichText } from '../utils/markdown'
 
@@ -18,7 +19,7 @@ const emit = defineEmits<{
 function blank(): MistakeInput {
   return {
     subject: 'math', title: '', stem: '', my_answer: '', correct_answer: '',
-    analysis: '', error_kind: 'unknown', difficulty: 3, tags: [],
+    analysis: '', error_kind: 'unknown', difficulty: 3, tags: [], knowledge_point_ids: [],
   }
 }
 
@@ -26,6 +27,7 @@ const form = reactive<MistakeInput>(blank())
 const tagDraft = ref('')
 const images = ref<PendingImage[]>([])
 const previews = ref<string[]>([])
+const knowledgePoints = ref<KnowledgePointDto[]>([])
 type OcrPhase = 'idle' | 'recognizing' | 'review' | 'failed'
 const ocrPhase = ref<OcrPhase>('idle')
 const ocrDraft = ref<OcrDraftDto | null>(null)
@@ -53,8 +55,9 @@ const stemPreview = computed(() => renderRichText(form.stem || '题干渲染预�
 watch(() => props.initial, (m) => {
   Object.assign(form, m ? {
     subject: m.subject, title: m.title, stem: m.stem, my_answer: m.my_answer,
-    correct_answer: m.correct_answer, analysis: m.analysis, error_kind: m.error_kind,
+    correct_answer: m.correct_answer,     analysis: m.analysis, error_kind: m.error_kind,
     difficulty: m.difficulty, tags: [...m.tags],
+    knowledge_point_ids: [...(m.knowledge_point_ids ?? [])],
   } : blank())
   tagDraft.value = ''
   images.value = []
@@ -63,6 +66,23 @@ watch(() => props.initial, (m) => {
 }, { immediate: true })
 
 watch(form, () => emit('inputChange', { ...form }), { deep: true })
+
+async function reloadKnowledge() {
+  try { knowledgePoints.value = await knowledgeApi.list() } catch { knowledgePoints.value = [] }
+}
+reloadKnowledge()
+
+async function createKnowledge(name: string, parentId: string | null) {
+  try { await knowledgeApi.create({ name, parent_id: parentId }); await reloadKnowledge() } catch { /* 忽略重复或非法父节点 */ }
+}
+async function removeKnowledge(id: string) {
+  try { await knowledgeApi.remove(id); form.knowledge_point_ids = form.knowledge_point_ids?.filter((x) => x !== id) ?? []; await reloadKnowledge() } catch { /* 忽略 */ }
+}
+async function renameKnowledge(id: string, name: string) {
+  const node = knowledgePoints.value.find((n) => n.id === id)
+  if (!node) return
+  try { await knowledgeApi.update(id, { name, parent_id: node.parent_id, sort_order: node.sort_order }); await reloadKnowledge() } catch { /* 忽略 */ }
+}
 
 
 function addTag() {
@@ -297,6 +317,16 @@ function submit() { emit('submit', { ...form }, images.value) }
           <input v-model="tagDraft" placeholder="输入后回车添加" @keyup.enter="addTag">
         </div>
         <span class="hintline">回车添加多个标签，用于薄弱知识点统计</span>
+      </div>
+      <div class="fitem full">
+        <label>知识点树</label>
+        <KnowledgePointTree :nodes="knowledgePoints" :model-value="form.knowledge_point_ids ?? []"
+          manageable compact
+          @update="form.knowledge_point_ids = $event"
+          @refresh="reloadKnowledge"
+          @create="createKnowledge"
+          @remove="removeKnowledge"
+          @rename="renameKnowledge" />
       </div>
       <div class="fitem full">
         <label>图片附件 · OCR 预填</label>

@@ -117,6 +117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 error_kind: ErrorKind::from_str(&kind)?,
                 difficulty,
                 tags,
+                knowledge_point_ids: vec![],
             };
             let m = core.create(input, vec![])?;
             println!("{}", serde_json::to_string_pretty(&m)?);
@@ -135,6 +136,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let list = core.list(&MistakeFilter {
                 subject: None,
                 tag,
+                knowledge_point_id: None,
                 starred_only: starred,
                 keyword,
             })?;

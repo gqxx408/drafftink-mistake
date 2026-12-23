@@ -82,6 +82,13 @@
 - 预览时把公式里的录入占位符 `□` 转换为 `\square`，避免 KaTeX 对 Unicode 字符的警告；复习卡、错题详情和草稿预览均启用该转换。
 - 验证：`npm run build`、`cargo fmt --all -- --check`、`cargo test --release --workspace`（27 passed）通过。
 
+## M2 知识点树
+
+- schema 迁移 `005_knowledge_points.sql`：`knowledge_points` 按账号/学期隔离,`parent_id` 级联删除；`mistake_knowledge_points` 关联错题；旧平铺 tag 自动迁移为根知识点并关联原错题。
+- `Mistake` / `MistakeInput` 新增 `knowledge_point_ids`；`MistakeFilter` 新增 `knowledge_point_id`；core 提供知识点 CRUD、循环父节点检测、错题关联与按掌握率排序的薄弱点统计。
+- 桌面/Android 录入页均支持树形选择与管理,错题本可按知识点筛选,统计页展示薄弱知识点 Top 10。
+- 验证：知识点树集成测试（迁移、父子、循环检测、筛选、统计、级联删除）通过；release 全量验证通过。
+
 ## M1 客观判分
 
 - `drafftink-contracts` 新增 `answer_judge`：数值（分数/小数/百分比/单位）、LaTeX（归一 + 数值等价）、文本（全角/标点/大小写归一）三类判定，纯函数、零 IO。
