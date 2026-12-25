@@ -440,6 +440,43 @@ fn knowledge_point_tree_migrates_tags_and_filters() {
 }
 
 #[test]
+fn migration_survives_column_version_mismatch() {
+    let sb = Sandbox::new();
+    let _ = sb.core(); // 先建立完整 v5 库
+
+    let conn = rusqlite::Connection::open(sb.db()).unwrap();
+    conn.execute_batch(
+        "DROP TABLE IF EXISTS mistake_knowledge_points;
+         DROP TABLE IF EXISTS knowledge_points;
+         PRAGMA user_version = 3;",
+    )
+    .unwrap();
+    // 模拟 user_version=3 但 grade_source 已存在的异常旧库。
+    let has_col: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('review_logs') WHERE name='grade_source'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(has_col, 1);
+    db::migrate(&conn).unwrap();
+    assert_eq!(
+        conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+            .unwrap(),
+        5
+    );
+    let has_kp: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='knowledge_points'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(has_kp, 1);
+}
+
+#[test]
 fn import_preview_and_dedupe_policies() {
     let sb = Sandbox::new();
     let core = sb.core();

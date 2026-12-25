@@ -42,7 +42,23 @@ fn configure(conn: &Connection) -> Result<()> {
     .map_err(db_err)
 }
 
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(db_err)?;
+    let rows = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(db_err)?;
+    for row in rows {
+        if row.map_err(db_err)? == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// 幂等：重复调用只补差距版本；每张表用 IF NOT EXISTS 保证脚本可重放。
+/// 004 的 ADD COLUMN 增加列存在性检查，避免旧库 user_version 与列状态不同步时启动失败。
 pub fn migrate(conn: &Connection) -> Result<()> {
     let tx = conn.unchecked_transaction().map_err(db_err)?;
     let mut version: u32 = tx
@@ -52,7 +68,11 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         let target = (idx + 1) as u32;
         if version < target {
             tracing::info!(from = version, to = target, "applying migration");
-            tx.execute_batch(sql).map_err(db_err)?;
+            let column_already_present =
+                target == 4 && has_column(&tx, "review_logs", "grade_source")?;
+            if !column_already_present {
+                tx.execute_batch(sql).map_err(db_err)?;
+            }
             tx.pragma_update(None, "user_version", target)
                 .map_err(db_err)?;
             version = target;
