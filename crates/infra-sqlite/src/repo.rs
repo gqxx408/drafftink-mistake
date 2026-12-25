@@ -104,7 +104,22 @@ struct MistakeRow {
     updated_at: String,
 }
 
-type ReviewStateRow = (String, String, f64, i64, i64, i64, String, Option<String>);
+type ReviewStateRow = (
+    String,
+    String,
+    f64,
+    i64,
+    i64,
+    i64,
+    String,
+    Option<String>,
+    f64,
+    f64,
+    f64,
+    i64,
+    i64,
+    i64,
+);
 
 impl TryFrom<MistakeRow> for Mistake {
     type Error = AppError;
@@ -267,8 +282,10 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         drop(stmt);
         tx.execute(
             "INSERT INTO review_state (mistake_id, phase, ease_factor, interval_days,
-                                       repetitions, lapses, due_at, last_reviewed_at)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                                       repetitions, lapses, due_at, last_reviewed_at,
+                                       fsrs_stability, fsrs_difficulty, fsrs_retrievability,
+                                       fsrs_interval_days, fsrs_repetitions, fsrs_lapses)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
             params![
                 mid,
                 state.phase.as_str(),
@@ -277,7 +294,13 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
                 state.repetitions as i64,
                 state.lapses as i64,
                 state.due_at.to_rfc3339(),
-                state.last_reviewed_at.map(|d| d.to_rfc3339())
+                state.last_reviewed_at.map(|d| d.to_rfc3339()),
+                state.fsrs_stability,
+                state.fsrs_difficulty,
+                state.fsrs_retrievability,
+                state.fsrs_interval_days as i64,
+                state.fsrs_repetitions as i64,
+                state.fsrs_lapses as i64
             ],
         )
         .map_err(db_err)?;
@@ -471,7 +494,9 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         let raw: Option<ReviewStateRow> = conn
             .query_row(
                 "SELECT s.mistake_id, s.phase, s.ease_factor, s.interval_days, s.repetitions,
-                        s.lapses, s.due_at, s.last_reviewed_at
+                        s.lapses, s.due_at, s.last_reviewed_at,
+                        s.fsrs_stability, s.fsrs_difficulty, s.fsrs_retrievability,
+                        s.fsrs_interval_days, s.fsrs_repetitions, s.fsrs_lapses
                  FROM review_state s JOIN mistakes m ON m.id = s.mistake_id
                  WHERE s.mistake_id = ?1 AND m.account_id = ?2 AND m.term_id = ?3",
                 params![mistake_id.to_string(), scope.0, scope.1],
@@ -485,12 +510,34 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
                         r.get(5)?,
                         r.get(6)?,
                         r.get(7)?,
+                        r.get(8)?,
+                        r.get(9)?,
+                        r.get(10)?,
+                        r.get(11)?,
+                        r.get(12)?,
+                        r.get(13)?,
                     ))
                 },
             )
             .optional()
             .map_err(db_err)?;
-        let Some((mid, phase, ease, interval, reps, lapses, due, last)) = raw else {
+        let Some((
+            mid,
+            phase,
+            ease,
+            interval,
+            reps,
+            lapses,
+            due,
+            last,
+            fsrs_stability,
+            fsrs_difficulty,
+            fsrs_r,
+            fsrs_interval,
+            fsrs_reps,
+            fsrs_lapses,
+        )) = raw
+        else {
             return Ok(None);
         };
         Ok(Some(ReviewState {
@@ -502,6 +549,12 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
             lapses: lapses as u32,
             due_at: parse_dt(&due)?,
             last_reviewed_at: last.map(|s| parse_dt(&s)).transpose()?,
+            fsrs_stability,
+            fsrs_difficulty,
+            fsrs_retrievability: fsrs_r,
+            fsrs_interval_days: fsrs_interval as u32,
+            fsrs_repetitions: fsrs_reps as u32,
+            fsrs_lapses: fsrs_lapses as u32,
         }))
     }
 
@@ -518,6 +571,47 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
             .map_err(db_err)?;
         let rows: Vec<(String, String, String, String, i64, i64, String)> = stmt
             .query_map(params![mistake_id.to_string(), scope.0, scope.1], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            })
+            .map_err(db_err)?
+            .collect::<std::result::Result<_, _>>()
+            .map_err(db_err)?;
+        rows.into_iter()
+            .map(|(id, mid, graded, grade, correct, ms, source)| {
+                Ok(mistaka_core::model::ReviewLog {
+                    id: parse_uuid(&id)?,
+                    mistake_id: parse_uuid(&mid)?,
+                    graded_at: parse_dt(&graded)?,
+                    grade: grade.parse()?,
+                    correct: correct != 0,
+                    elapsed_ms: ms as u32,
+                    grade_source: source.parse().unwrap_or_default(),
+                })
+            })
+            .collect()
+    }
+
+    fn all_review_logs(&self) -> Result<Vec<mistaka_core::model::ReviewLog>> {
+        let conn = self.lock()?;
+        let scope = self.scope()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT l.id, l.mistake_id, l.graded_at, l.grade, l.correct, l.elapsed_ms, l.grade_source
+                 FROM review_logs l JOIN mistakes m ON m.id = l.mistake_id
+                 WHERE m.account_id = ?1 AND m.term_id = ?2
+                 ORDER BY l.mistake_id, l.graded_at, l.id",
+            )
+            .map_err(db_err)?;
+        let rows: Vec<(String, String, String, String, i64, i64, String)> = stmt
+            .query_map(params![scope.0, scope.1], |r| {
                 Ok((
                     r.get(0)?,
                     r.get(1)?,
@@ -580,7 +674,10 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
         .map_err(db_err)?;
         tx.execute(
             "UPDATE review_state SET phase=?2, ease_factor=?3, interval_days=?4,
-                    repetitions=?5, lapses=?6, due_at=?7, last_reviewed_at=?8 WHERE mistake_id=?1",
+                    repetitions=?5, lapses=?6, due_at=?7, last_reviewed_at=?8,
+                    fsrs_stability=?9, fsrs_difficulty=?10, fsrs_retrievability=?11,
+                    fsrs_interval_days=?12, fsrs_repetitions=?13, fsrs_lapses=?14
+             WHERE mistake_id=?1",
             params![
                 state.mistake_id.to_string(),
                 state.phase.as_str(),
@@ -589,7 +686,13 @@ impl mistaka_core::ports::MistakeRepo for SqliteRepo {
                 state.repetitions as i64,
                 state.lapses as i64,
                 state.due_at.to_rfc3339(),
-                state.last_reviewed_at.map(|d| d.to_rfc3339())
+                state.last_reviewed_at.map(|d| d.to_rfc3339()),
+                state.fsrs_stability,
+                state.fsrs_difficulty,
+                state.fsrs_retrievability,
+                state.fsrs_interval_days as i64,
+                state.fsrs_repetitions as i64,
+                state.fsrs_lapses as i64
             ],
         )
         .map_err(db_err)?;

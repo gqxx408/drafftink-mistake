@@ -38,6 +38,7 @@ fun StatsScreen(vm: AppViewModel) {
     val days by vm.statsDays.collectAsState()
     val weakPoints by vm.knowledgeStats.collectAsState()
     val personalReport by vm.personalReport.collectAsState()
+    val shadowCompare by vm.shadowCompare.collectAsState()
 
     val reviews = stats.masterySeries.sumOf { it.reviews }
     val correct = stats.masterySeries.sumOf { it.correct }
@@ -146,6 +147,21 @@ fun StatsScreen(vm: AppViewModel) {
                     report.suggestions.forEach { tip ->
                         Text("· $tip", color = c.text3, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                     }
+                }
+            }
+        }
+
+        shadowCompare?.let { s ->
+            SectionTitle("FSRS-like 影子模式", "默认仍为 SM-2，影子模型仅做对比")
+            AppCard {
+                Column(modifier = Modifier.padding(15.dp, 16.dp)) {
+                    Text("复习记录 / 可校准：${s.reviews} / ${s.calibratedReviews}",
+                        color = c.text2, fontSize = 12.sp)
+                    Text("Brier：${"%.4f".format(s.fsrsBrier)} · 目标保留率 ${(s.targetRetention * 100).toInt()}%",
+                        color = c.text2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("高把握正确率 ${"%.1f".format(s.fsrsCalibratedAccuracy)}% · 实际正确率 ${"%.1f".format(s.actualAccuracy)}%",
+                        color = c.text2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text(s.recommendation, color = c.text3, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }

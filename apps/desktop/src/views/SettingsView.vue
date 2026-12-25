@@ -7,7 +7,7 @@ import { useMistakeStore } from '../stores/mistake'
 import { useProfileStore } from '../stores/profile'
 import { useUiStore } from '../stores/ui'
 import { save } from '@tauri-apps/plugin-dialog'
-import type { Term, TermInput } from '../types'
+import type { ShadowCompareDto, Term, TermInput } from '../types'
 
 const ui = useUiStore()
 const profile = useProfileStore()
@@ -27,6 +27,7 @@ const importPolicy = ref<'skip' | 'merge' | 'replace'>('skip')
 const importPreview = ref<ImportPreviewDto | null>(null)
 const importResult = ref<ImportResultDto | null>(null)
 const importing = ref(false)
+const shadow = ref<ShadowCompareDto | null>(null)
 
 const terms = computed(() => profile.context?.terms ?? [])
 const accounts = computed(() => profile.context?.accounts ?? [])
@@ -34,7 +35,13 @@ const canDeleteAccount = computed(() => accounts.value.length > 1)
 
 function fmt(d: string) { return d.slice(0, 10) }
 
-onMounted(() => { profile.refresh().catch(() => ui.toast('读取账号信息失败', true)) })
+async function refreshShadow() {
+  try { shadow.value = await reportApi.shadowCompare() } catch { shadow.value = null }
+}
+onMounted(() => {
+  profile.refresh().catch(() => ui.toast('读取账号信息失败', true))
+  refreshShadow()
+})
 
 async function guard(fn: () => Promise<unknown>, ok: string) {
   try { await fn(); ui.toast(ok) }
@@ -246,9 +253,17 @@ async function backup() {
       <div class="card set-card">
         <h3><AppIcon name="i-today" /> 复习策略</h3>
         <div class="desc">对应 core/srs.rs 的 SM-2 简化变体，本期为固定常量</div>
+        <div class="set-row"><div><div class="sr-t">默认排期算法</div><div class="sr-d">SM-2 简化变体；FSRS-like 仅影子运行，不改写到期时间</div></div><div class="sr-c"><span class="chip subject">SM-2</span></div></div>
         <div class="set-row"><div><div class="sr-t">首次复习间隔</div><div class="sr-d">Good 判分后次日再见</div></div><div class="sr-c"><span class="chip subject">1 天</span></div></div>
         <div class="set-row"><div><div class="sr-t">同日答错立即重现</div><div class="sr-d">Again 判分后 10 分钟再次出现</div></div><div class="sr-c"><button class="switch" :class="{ on: againSameDay }"><i /></button></div></div>
         <div class="set-row"><div><div class="sr-t">启动复习提醒</div><div class="sr-d">计算当日 due 数量并发本地通知</div></div><div class="sr-c"><button class="switch" :class="{ on: notify }"><i /></button></div></div>
+        <div v-if="shadow" class="import-panel">
+          <div class="d-label">FSRS-like 影子模式对比</div>
+          <div class="about-line"><span>复习记录 / 可校准</span><span>{{ shadow.reviews }} / {{ shadow.calibrated_reviews }}</span></div>
+          <div class="about-line"><span>FSRS Brier / 目标保留率</span><span>{{ shadow.fsrs_brier.toFixed(4) }} / {{ Math.round(shadow.target_retention * 100) }}%</span></div>
+          <div class="about-line"><span>高把握正确率 / 实际正确率</span><span>{{ shadow.fsrs_calibrated_accuracy.toFixed(1) }}% / {{ shadow.actual_accuracy.toFixed(1) }}%</span></div>
+          <div class="about-line"><span>结论</span><span>{{ shadow.recommendation }}</span></div>
+        </div>
       </div>
 
       <div class="card set-card">

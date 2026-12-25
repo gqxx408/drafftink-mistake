@@ -224,6 +224,23 @@ pub struct ReviewState {
     pub lapses: u32,
     pub due_at: DateTime<Utc>,
     pub last_reviewed_at: Option<DateTime<Utc>>,
+    /// FSRS 影子状态：默认排期仍由 SM-2 决定。
+    #[serde(default)]
+    pub fsrs_stability: f64,
+    #[serde(default = "default_fsrs_difficulty")]
+    pub fsrs_difficulty: f64,
+    #[serde(default)]
+    pub fsrs_retrievability: f64,
+    #[serde(default)]
+    pub fsrs_interval_days: u32,
+    #[serde(default)]
+    pub fsrs_repetitions: u32,
+    #[serde(default)]
+    pub fsrs_lapses: u32,
+}
+
+fn default_fsrs_difficulty() -> f64 {
+    5.0
 }
 
 impl ReviewState {
@@ -238,6 +255,12 @@ impl ReviewState {
             lapses: 0,
             due_at: now,
             last_reviewed_at: None,
+            fsrs_stability: 0.0,
+            fsrs_difficulty: default_fsrs_difficulty(),
+            fsrs_retrievability: 0.0,
+            fsrs_interval_days: 0,
+            fsrs_repetitions: 0,
+            fsrs_lapses: 0,
         }
     }
 }
@@ -401,6 +424,18 @@ pub struct MistakeDetail {
     pub mistake: Mistake,
     pub state: ReviewState,
     pub history: Vec<ReviewLog>,
+}
+
+/// FSRS-like 影子模式历史回放对比：默认排期仍是 SM-2。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ShadowCompare {
+    pub reviews: u64,
+    pub calibrated_reviews: u64,
+    pub fsrs_brier: f64,
+    pub fsrs_calibrated_accuracy: f64,
+    pub actual_accuracy: f64,
+    pub target_retention: f64,
+    pub recommendation: String,
 }
 
 /// 纯个人学期报告：不包含班级对比、百分位或任何跨用户数据。

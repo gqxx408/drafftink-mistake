@@ -82,6 +82,14 @@
 - 预览时把公式里的录入占位符 `□` 转换为 `\square`，避免 KaTeX 对 Unicode 字符的警告；复习卡、错题详情和草稿预览均启用该转换。
 - 验证：`npm run build`、`cargo fmt --all -- --check`、`cargo test --release --workspace`（27 passed）通过。
 
+## M5 FSRS-like 影子模式
+
+- core 新增 `fsrs.rs`：指数遗忘曲线 `R = exp(-elapsed / stability)`、稳定性/难度更新与 `schedule_shadow`；**默认排期仍为 `srs::schedule`(SM-2 简化变体)**，影子算法绝不改写 `due_at` / `phase` / `ease_factor`。
+- `006_fsrs_shadow.sql` 持久化 `fsrs_stability / fsrs_difficulty / fsrs_retrievability / fsrs_interval_days / fsrs_repetitions / fsrs_lapses`，迁移幂等。
+- `shadow_compare` 回放当前账号学期的全部复习日志，输出 Brier、目标保留率下的高把握正确率、实际正确率与建议；仅当样本充分且校准稳定时才建议评估切换。
+- 桌面设置页与 Android 统计页展示影子模式对比指标与算法说明。
+- 验证：FSRS 单测、影子持久化与历史回放集成测试、release 全量验证通过。
+
 ## M4 纯个人学期报告与 PDF
 
 - 产品定位明确为**纯个人本地版**:报告只统计当前账号+学期自己的数据,不含班级对比、百分位、教师端或跨用户排名。

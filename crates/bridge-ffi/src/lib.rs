@@ -314,6 +314,12 @@ impl MistakaCore {
             .map_err(|e| CoreError::Validation(e.to_string()))
     }
 
+    /// FSRS-like 影子模式历史回放对比 JSON；默认排期仍为 SM-2。
+    pub fn shadow_compare(&self) -> Result<String, CoreError> {
+        serde_json::to_string(&self.inner.shadow_compare()?)
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    }
+
     /// 客观判分建议：返回 AnswerVerdict JSON，UI 仍需用户确认。
     pub fn judge_answer(&self, expected: String, actual: String) -> Result<String, CoreError> {
         Ok(self.inner.judge_answer(&expected, &actual)?)

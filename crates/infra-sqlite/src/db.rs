@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/003_ocr.sql"),
     include_str!("../migrations/004_answer_judge.sql"),
     include_str!("../migrations/005_knowledge_points.sql"),
+    include_str!("../migrations/006_fsrs_shadow.sql"),
 ];
 
 pub(crate) fn db_err(e: rusqlite::Error) -> AppError {
@@ -68,8 +69,9 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         let target = (idx + 1) as u32;
         if version < target {
             tracing::info!(from = version, to = target, "applying migration");
-            let column_already_present =
-                target == 4 && has_column(&tx, "review_logs", "grade_source")?;
+            let column_already_present = (target == 4
+                && has_column(&tx, "review_logs", "grade_source")?)
+                || (target == 6 && has_column(&tx, "review_state", "fsrs_stability")?);
             if !column_already_present {
                 tx.execute_batch(sql).map_err(db_err)?;
             }

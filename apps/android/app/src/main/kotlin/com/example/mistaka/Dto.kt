@@ -205,6 +205,17 @@ data class PersonalReportJson(
     val suggestions: List<String> = emptyList(),
 )
 
+@Serializable
+data class ShadowCompareJson(
+    val reviews: Long,
+    @SerialName("calibrated_reviews") val calibratedReviews: Long,
+    @SerialName("fsrs_brier") val fsrsBrier: Double,
+    @SerialName("fsrs_calibrated_accuracy") val fsrsCalibratedAccuracy: Double,
+    @SerialName("actual_accuracy") val actualAccuracy: Double,
+    @SerialName("target_retention") val targetRetention: Double,
+    val recommendation: String,
+)
+
 data class ImportSummary(
     val total: Int,
     val newCount: Int,

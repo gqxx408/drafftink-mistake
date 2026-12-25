@@ -57,6 +57,8 @@ pub trait MistakeRepo: Send + Sync {
     fn get_state(&self, id: Uuid) -> Result<Option<ReviewState>>;
     /// 单题重做历史，按时间倒序。
     fn logs_for(&self, id: Uuid) -> Result<Vec<ReviewLog>>;
+    /// 当前作用域全部复习日志，按错题与时间排序，供影子模式历史回放。
+    fn all_review_logs(&self) -> Result<Vec<ReviewLog>>;
     /// 单事务写入新 state 与复习日志。
     fn append_review(&self, state: &ReviewState, log: &ReviewLog) -> Result<()>;
     fn add_attachment(&self, mistake_id: Uuid, attachment: &Attachment) -> Result<()>;

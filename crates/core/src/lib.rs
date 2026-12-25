@@ -3,6 +3,7 @@
 
 pub mod error;
 pub mod export;
+pub mod fsrs;
 pub mod import;
 pub mod model;
 pub mod ocr;

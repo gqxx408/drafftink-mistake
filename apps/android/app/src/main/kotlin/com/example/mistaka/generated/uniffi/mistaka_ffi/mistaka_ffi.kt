@@ -799,6 +799,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_set_starred(
     ): Int
+    external fun uniffi_mistaka_ffi_checksum_method_mistakacore_shadow_compare(
+    ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_stats(
     ): Int
     external fun uniffi_mistaka_ffi_checksum_method_mistakacore_submit_review(
@@ -906,6 +908,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_set_starred(`ptr`: Long,`id`: RustBuffer.ByValue,`starred`: Byte,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_mistaka_ffi_fn_method_mistakacore_shadow_compare(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_stats(`ptr`: Long,`fromUnix`: Long,`toUnix`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mistaka_ffi_fn_method_mistakacore_submit_review(`ptr`: Long,`id`: RustBuffer.ByValue,`grade`: RustBuffer.ByValue,`elapsedMs`: Int,uniffi_out_err: Pointer, 
@@ -1133,6 +1137,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_set_starred() and 0xFFFF) != 58094) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_shadow_compare() and 0xFFFF) != 11487) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mistaka_ffi_checksum_method_mistakacore_stats() and 0xFFFF) != 57972) {
@@ -1722,6 +1729,11 @@ public interface MistakaCoreInterface {
     fun `setMistakeKnowledgePoints`(`id`: kotlin.String, `pointIdsJson`: kotlin.String)
     
     fun `setStarred`(`id`: kotlin.String, `starred`: kotlin.Boolean)
+    
+    /**
+     * FSRS-like 影子模式历史回放对比 JSON；默认排期仍为 SM-2。
+     */
+    fun `shadowCompare`(): kotlin.String
     
     /**
      * 返回 StatsDto 的 JSON 字符串，Kotlin 用 kotlinx.serialization 解析。
@@ -2352,6 +2364,23 @@ open class MistakaCore: Disposable, AutoCloseable, MistakaCoreInterface
 }
     }
     
+    
+
+    
+    /**
+     * FSRS-like 影子模式历史回放对比 JSON；默认排期仍为 SM-2。
+     */
+    @Throws(CoreException::class)override fun `shadowCompare`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_mistaka_ffi_fn_method_mistakacore_shadow_compare(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     

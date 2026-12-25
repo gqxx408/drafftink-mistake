@@ -375,6 +375,16 @@ pub async fn personal_report(state: State<'_, AppState>) -> Result<String> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub async fn shadow_compare(state: State<'_, AppState>) -> Result<String> {
+    let core = state.core.clone();
+    run(move || {
+        serde_json::to_string(&core.shadow_compare()?)
+            .map_err(|e| AppError::Io(format!("影子对比序列化失败: {e}")))
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub fn judge_answer(expected: String, actual: String) -> Result<String> {
     serde_json::to_string(&mistaka_core::judge_answer(
         &expected,

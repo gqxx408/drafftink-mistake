@@ -113,6 +113,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val importSummary: StateFlow<ImportSummary?> = _importSummary.asStateFlow()
     private val _personalReport = MutableStateFlow<PersonalReportJson?>(null)
     val personalReport: StateFlow<PersonalReportJson?> = _personalReport.asStateFlow()
+    private val _shadowCompare = MutableStateFlow<ShadowCompareJson?>(null)
+    val shadowCompare: StateFlow<ShadowCompareJson?> = _shadowCompare.asStateFlow()
 
     private val _selectedIndex = MutableStateFlow(0)
     val selectedIndex: StateFlow<Int> = _selectedIndex.asStateFlow()
@@ -329,7 +331,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadPersonalReportUnsafe() {
         runCatching {
             _personalReport.value = json.decodeFromString<PersonalReportJson>(core.personalReport())
-        }.onFailure { _personalReport.value = null }
+            _shadowCompare.value = json.decodeFromString<ShadowCompareJson>(core.shadowCompare())
+        }.onFailure { _personalReport.value = null; _shadowCompare.value = null }
     }
 
     private fun loadKnowledgeUnsafe() {

@@ -7,11 +7,11 @@ use uuid::Uuid;
 
 use crate::{
     error::{AppError, Result},
-    export,
+    export, fsrs,
     model::{
         Account, AccountContext, Attachment, Grade, KnowledgePoint, KnowledgePointInput,
         KnowledgePointStat, Mistake, MistakeFilter, MistakeInput, PendingImage, PersonalReport,
-        ReviewLog, ReviewState, StatsDto, StatsRange, Term, TermInput,
+        ReviewLog, ReviewState, ShadowCompare, StatsDto, StatsRange, Term, TermInput,
     },
     ocr::{self, OcrRun},
     ports::{AccountRepo, AttachmentStore, Clock, MistakeRepo, OcrRunRepo},
@@ -306,7 +306,15 @@ impl AppCore {
         grade_source: drafftink_contracts::GradeSource,
     ) -> Result<ReviewState> {
         let current = self.repo.get_state(id)?.ok_or(AppError::NotFound)?;
-        let next = srs::schedule(current, grade, self.clock.as_ref());
+        let config = fsrs::FsrsConfig::default();
+        let shadow = fsrs::schedule_shadow(current.clone(), grade, self.clock.as_ref(), &config);
+        let mut next = srs::schedule(current, grade, self.clock.as_ref());
+        next.fsrs_stability = shadow.fsrs_stability;
+        next.fsrs_difficulty = shadow.fsrs_difficulty;
+        next.fsrs_retrievability = shadow.fsrs_retrievability;
+        next.fsrs_interval_days = shadow.fsrs_interval_days;
+        next.fsrs_repetitions = shadow.fsrs_repetitions;
+        next.fsrs_lapses = shadow.fsrs_lapses;
         let log = ReviewLog {
             id: Uuid::new_v4(),
             mistake_id: id,
@@ -442,6 +450,86 @@ impl AppCore {
             weak_knowledge_points,
             weekly: dto.mastery_series,
         }))
+    }
+
+    /// 历史日志回放：比较 FSRS 影子预测与实际结果；默认排期仍为 SM-2。
+    pub fn shadow_compare(&self) -> Result<ShadowCompare> {
+        let config = fsrs::FsrsConfig::default();
+        let logs = self.repo.all_review_logs()?;
+        let mut by_mistake = std::collections::HashMap::<Uuid, Vec<ReviewLog>>::new();
+        for log in logs {
+            by_mistake.entry(log.mistake_id).or_default().push(log);
+        }
+        let mut reviews = 0u64;
+        let mut calibrated = 0u64;
+        let mut correct_count = 0u64;
+        let mut brier_sum = 0.0f64;
+        let mut high_correct = 0u64;
+
+        for (mid, mut group) in by_mistake {
+            group.sort_by(|a, b| a.graded_at.cmp(&b.graded_at).then_with(|| a.id.cmp(&b.id)));
+            let mut state = ReviewState::new(mid, group[0].graded_at);
+            for log in group {
+                let clock = crate::ports::FakeClock {
+                    fixed: log.graded_at,
+                };
+                let elapsed_days = state
+                    .last_reviewed_at
+                    .map(|last| (log.graded_at - last).num_seconds().max(0) as f64 / 86400.0)
+                    .unwrap_or(0.0);
+                if state.fsrs_repetitions > 0 && state.fsrs_stability > 0.0 {
+                    let predicted = fsrs::retrievability(state.fsrs_stability, elapsed_days);
+                    let actual = if log.correct { 1.0 } else { 0.0 };
+                    brier_sum += (predicted - actual).powi(2);
+                    calibrated += 1;
+                    if predicted >= config.target_retention {
+                        high_correct += u64::from(log.correct);
+                    }
+                }
+                state = srs::schedule(state, log.grade, &clock);
+                let shadow = fsrs::schedule_shadow(state.clone(), log.grade, &clock, &config);
+                state.fsrs_stability = shadow.fsrs_stability;
+                state.fsrs_difficulty = shadow.fsrs_difficulty;
+                state.fsrs_retrievability = shadow.fsrs_retrievability;
+                state.fsrs_interval_days = shadow.fsrs_interval_days;
+                state.fsrs_repetitions = shadow.fsrs_repetitions;
+                state.fsrs_lapses = shadow.fsrs_lapses;
+                reviews += 1;
+                correct_count += u64::from(log.correct);
+            }
+        }
+
+        let fsrs_brier = if calibrated == 0 {
+            0.0
+        } else {
+            (brier_sum / calibrated as f64 * 10000.0).round() / 10000.0
+        };
+        let fsrs_calibrated_accuracy = if calibrated == 0 {
+            0.0
+        } else {
+            (high_correct as f64 / calibrated as f64 * 10000.0).round() / 100.0
+        };
+        let actual_accuracy = if reviews == 0 {
+            0.0
+        } else {
+            (correct_count as f64 / reviews as f64 * 10000.0).round() / 100.0
+        };
+        let recommendation = if calibrated < 30 {
+            "样本不足，继续以 SM-2 默认排期积累复习日志".to_string()
+        } else if fsrs_brier <= 0.15 && fsrs_calibrated_accuracy >= 85.0 {
+            "影子模型校准良好，可评估切换 FSRS-like 排期".to_string()
+        } else {
+            "影子模型尚未稳定优于当前体验，保留 SM-2 默认排期".to_string()
+        };
+        Ok(ShadowCompare {
+            reviews,
+            calibrated_reviews: calibrated,
+            fsrs_brier,
+            fsrs_calibrated_accuracy,
+            actual_accuracy,
+            target_retention: config.target_retention,
+            recommendation,
+        })
     }
 
     // ---- OCR：平台只给数据，解析口径在 core ----

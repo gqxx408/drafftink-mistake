@@ -77,7 +77,7 @@ fn migration_is_idempotent() {
         assert_eq!(
             conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            5
+            6
         );
     }
 }
@@ -464,7 +464,7 @@ fn migration_survives_column_version_mismatch() {
     assert_eq!(
         conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
             .unwrap(),
-        5
+        6
     );
     let has_kp: i64 = conn
         .query_row(
@@ -527,4 +527,44 @@ fn import_preview_and_dedupe_policies() {
         serde_json::from_str(&core.apply_import(csv, "csv", "skip").unwrap()).unwrap();
     assert_eq!(added["inserted"], 1);
     assert_eq!(core.list(&MistakeFilter::default()).unwrap().len(), 2);
+}
+
+struct StepClock(std::sync::Mutex<chrono::DateTime<Utc>>);
+impl mistaka_core::ports::Clock for StepClock {
+    fn now(&self) -> chrono::DateTime<Utc> {
+        *self.0.lock().unwrap()
+    }
+}
+
+#[test]
+fn fsrs_shadow_persists_without_changing_default_schedule() {
+    let sb = Sandbox::new();
+    let start = Utc.with_ymd_and_hms(2026, 12, 1, 8, 0, 0).unwrap();
+    let clock = std::sync::Arc::new(StepClock(std::sync::Mutex::new(start)));
+    let repo = std::sync::Arc::new(SqliteRepo::open(&sb.db()).unwrap());
+    let accounts = repo.clone();
+    let store = std::sync::Arc::new(FsAttachmentStore::new(&sb.dir).unwrap());
+    let ocr_runs = repo.clone();
+    let core = AppCore::new(repo, accounts, store, clock.clone(), ocr_runs);
+
+    let created = core.create(input(), vec![]).unwrap();
+    let first = core.submit_review(created.id, Grade::Good, 1000).unwrap();
+    assert_eq!(first.interval_days, 1); // 默认仍是 SM-2: 1 天
+    assert_eq!(first.due_at, start + chrono::Duration::days(1));
+    assert!(first.fsrs_stability > 0.0);
+    assert!(first.fsrs_interval_days >= 1);
+
+    *clock.0.lock().unwrap() = start + chrono::Duration::days(1);
+    let second = core.submit_review(created.id, Grade::Good, 1000).unwrap();
+    assert_eq!(second.interval_days, 3); // SM-2 阶梯未被影子模型改写
+    assert_eq!(second.fsrs_repetitions, 2);
+    assert!(second.fsrs_retrievability > 0.0);
+
+    *clock.0.lock().unwrap() = start + chrono::Duration::days(4);
+    core.submit_review(created.id, Grade::Again, 1000).unwrap();
+    let compare = core.shadow_compare().unwrap();
+    assert_eq!(compare.reviews, 3);
+    assert_eq!(compare.calibrated_reviews, 2);
+    assert!(compare.fsrs_brier >= 0.0 && compare.fsrs_brier <= 1.0);
+    assert!(compare.recommendation.contains("SM-2"));
 }

@@ -292,7 +292,7 @@ fn subject_hint(lines: &[String]) -> Option<String> {
         .find(|(keyword, _)| text.contains(keyword))
         .map(|(_, subject)| (*subject).to_string())
         .or_else(|| {
-            if text.contains('=') && text.chars().any(|c| matches!(c, 'x' | 'y' | 'z')) {
+            if text.contains('=') && text.chars().any(|c| matches!(c, 'x'..='z')) {
                 Some("math".to_string())
             } else {
                 None

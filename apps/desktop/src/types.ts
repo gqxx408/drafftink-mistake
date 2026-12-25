@@ -67,6 +67,16 @@ export interface Mistake {
   updated_at: string
 }
 
+export interface ShadowCompareDto {
+  reviews: number
+  calibrated_reviews: number
+  fsrs_brier: number
+  fsrs_calibrated_accuracy: number
+  actual_accuracy: number
+  target_retention: number
+  recommendation: string
+}
+
 export interface PersonalReportDto {
   account_name: string
   term_name: string
